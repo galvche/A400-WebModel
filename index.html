@@ -1,0 +1,5177 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>A400M Atlas | Maqueta 3D interactiva</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/STLLoader.js"></script>
+  <style>
+    :root {
+      --tac-bg-dark: #111a20;
+      --tac-surface: #19252d;
+      --tac-glass-drawer: rgba(15, 24, 30, 0.94);
+      --tac-border: rgba(194, 212, 220, 0.16);
+      --tac-olive: #30423f;
+      --accent-hud: #76cbb0;
+      --accent-hud-dim: #438d78;
+      --accent-cyan-pfd: #8dbfd1;
+      --accent-amber: #d7b777;
+      --alert-red: #d98282;
+      --bg-light: #f3f5f4;
+      --text-primary: #182126;
+      --text-secondary: #59676e;
+      --ease-airbus: cubic-bezier(0.2, 0.75, 0.25, 1);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-style: normal !important;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      background-color: #607989;
+      color: #f3f6f4;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Mantiene el estado de carga visible hasta completar la llegada del modelo. */
+    #intro-sky-veil {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background:
+        radial-gradient(ellipse at 50% 42%, rgba(107, 130, 139, 0.24), transparent 44%),
+        linear-gradient(155deg, #1d2b32, #0d151a 66%, #202c32);
+      pointer-events: auto;
+      opacity: 1;
+      transition: opacity 0.9s var(--ease-airbus);
+    }
+
+    #intro-sky-veil.faded {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .intro-load-card {
+      width: min(440px, 100%);
+      padding: 30px;
+      color: #eef3f1;
+      background: rgba(12, 20, 25, 0.72);
+      border: 1px solid rgba(202, 219, 226, 0.17);
+      border-top-color: rgba(142, 210, 187, 0.56);
+      border-radius: 16px;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.34);
+    }
+
+    .intro-brand {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid rgba(202, 219, 226, 0.12);
+    }
+
+    .intro-brand img {
+      display: block;
+      width: auto;
+      height: 28px;
+      filter: brightness(0) invert(1);
+    }
+
+    .intro-brand-name {
+      color: rgba(235, 242, 238, 0.66);
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .intro-load-title {
+      margin: 22px 0 6px;
+      font-size: 20px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+    }
+
+    #intro-status {
+      min-height: 36px;
+      margin: 0;
+      color: rgba(229, 239, 234, 0.72);
+      font-size: 12px;
+      line-height: 1.55;
+    }
+
+    .intro-progress-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 20px;
+      color: rgba(229, 239, 234, 0.58);
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+    }
+
+    #intro-percent {
+      color: #a7d8c3;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .intro-progress-track {
+      height: 3px;
+      margin-top: 9px;
+      overflow: hidden;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 99px;
+    }
+
+    #intro-progress {
+      width: 0;
+      height: 100%;
+      background: linear-gradient(90deg, #609b86, #b3dfc9);
+      transition: width 0.2s ease-out;
+    }
+
+    .carbon-grid-tactical {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 1;
+      background-image:
+        linear-gradient(rgba(220, 232, 245, 0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(220, 232, 245, 0.035) 1px, transparent 1px);
+      background-size: 56px 56px;
+      mask-image: linear-gradient(to bottom, black, transparent 86%);
+      opacity: 0.6;
+    }
+
+    /* Barra superior táctica con aparición suave tras llegada */
+    header.tactical-topbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 64px;
+      background: linear-gradient(180deg, rgba(10, 15, 12, 0.9), rgba(10, 15, 12, 0.76));
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--tac-border);
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 clamp(18px, 2.4vw, 40px);
+      gap: 12px;
+      opacity: 0;
+      transform: translateY(-16px);
+      transition: opacity 0.9s var(--ease-airbus), transform 0.9s var(--ease-airbus);
+    }
+
+    header.tactical-topbar.ui-ready {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .brand-lockup {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-shrink: 0;
+    }
+
+    .airbus-logo-zone {
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .airbus-logo-zone img {
+      height: 31px;
+      width: auto;
+      display: block;
+      filter: brightness(0) invert(1);
+    }
+
+    .program-divider {
+      width: 1px;
+      height: 26px;
+      background-color: var(--tac-border);
+    }
+
+    .program-title {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .program-badge {
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent-hud);
+    }
+
+    .program-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: #f3f6f4;
+    }
+
+    nav.topbar-nav {
+      display: flex;
+      align-items: center;
+      height: 42px;
+      gap: 3px;
+      padding: 4px;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(220, 232, 245, 0.08);
+      border-radius: 999px;
+    }
+
+    .topbar-tab {
+      position: relative;
+      background: transparent;
+      border: none;
+      color: rgba(235, 242, 238, 0.72);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      height: 34px;
+      padding: 0 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: color 0.25s ease, background-color 0.25s ease, box-shadow 0.25s ease;
+      white-space: nowrap;
+    }
+
+    .topbar-tab:hover,
+    .topbar-tab:focus-visible {
+      color: #ffffff;
+      outline: none;
+      background: rgba(255, 255, 255, 0.07);
+    }
+
+    .topbar-tab.active {
+      color: #f4fff7;
+      background: linear-gradient(135deg, rgba(118, 203, 176, 0.18), rgba(118, 203, 176, 0.07));
+      box-shadow: inset 0 0 0 1px rgba(118, 203, 176, 0.24);
+    }
+
+    .topbar-tab:focus-visible {
+      outline: 2px solid rgba(94, 234, 145, 0.72);
+      outline-offset: 2px;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .sys-pill-btn {
+      background-color: rgba(26, 35, 31, 0.9);
+      color: #e5ece8;
+      border: 1px solid var(--tac-border);
+      border-radius: 999px;
+      padding: 7px 13px;
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: all 0.25s var(--ease-airbus);
+      white-space: nowrap;
+    }
+
+    .sys-pill-btn:hover {
+      border-color: var(--accent-hud);
+      background-color: rgba(34, 197, 94, 0.12);
+    }
+
+    .sys-pill-btn.active-state {
+      border-color: var(--accent-hud);
+      background-color: rgba(34, 197, 94, 0.18);
+      color: #ffffff;
+    }
+
+    .sys-pill-btn:disabled {
+      display: none;
+    }
+
+    .clean-view-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 13px;
+      color: #e5ece8;
+      background: rgba(26, 35, 31, 0.72);
+      border: 1px solid rgba(163, 184, 171, 0.28);
+      border-radius: 999px;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
+    }
+
+    .clean-view-toggle:hover,
+    .clean-view-toggle[aria-pressed="true"] {
+      color: #ffffff;
+      background: rgba(34, 197, 94, 0.16);
+      border-color: rgba(34, 197, 94, 0.62);
+    }
+
+    .clean-view-toggle[aria-pressed="true"] .status-led {
+      background-color: var(--accent-hud);
+      box-shadow: 0 0 8px var(--accent-hud);
+    }
+
+    .clean-view-toggle:focus-visible {
+      outline: 2px solid rgba(94, 234, 145, 0.72);
+      outline-offset: 2px;
+    }
+
+    .status-led {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background-color: #64748b;
+      transition: all 0.25s ease;
+    }
+
+    .sys-pill-btn.active-state .status-led {
+      background-color: var(--accent-hud);
+      box-shadow: 0 0 8px var(--accent-hud);
+    }
+
+    .tactical-btn-primary {
+      position: relative;
+      background: linear-gradient(135deg, #20343b 0%, #2a4a4b 100%);
+      color: #ffffff;
+      border: 1px solid rgba(118, 203, 176, 0.42);
+      border-radius: 8px;
+      padding: 10px 18px;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      overflow: hidden;
+      transition: border-color 0.3s ease, transform 0.2s ease, opacity 0.2s ease;
+    }
+
+    .tactical-btn-primary:hover:not(:disabled) {
+      border-color: var(--accent-hud);
+      transform: translateY(-1px);
+    }
+
+    .tactical-btn-primary:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .tactical-btn-primary::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 2.5px;
+      background-color: var(--accent-hud);
+      transform: scaleX(0);
+      transform-origin: left center;
+      transition: transform 0.45s var(--ease-airbus);
+    }
+
+    .tactical-btn-primary:hover:not(:disabled)::after {
+      transform: scaleX(1);
+    }
+
+    #viewport-3d {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+    }
+
+    body.clean-view .tactical-title-block,
+    body.clean-view .stl-inspector-card,
+    body.clean-view .cockpit-pfd-unit,
+    body.clean-view .side-drawer,
+    body.clean-view .editorial-footer-seal {
+      opacity: 0 !important;
+      pointer-events: none !important;
+      transform: translateY(12px);
+    }
+
+    body.clean-view .model-load-panel.visible:not(.error) {
+      opacity: 0;
+    }
+
+    /* =========================================================================
+       TARJETAS NARRATIVAS DE ENTRADA LATERAL
+       ========================================================================= */
+    #view-expositor {
+      position: relative;
+      z-index: 10;
+      pointer-events: none;
+      transition: opacity 0.55s var(--ease-airbus), filter 0.55s var(--ease-airbus);
+    }
+
+    #view-expositor.view-hidden {
+      opacity: 0;
+      filter: blur(12px);
+      pointer-events: none;
+    }
+
+    .scroll-section {
+      min-height: 112vh;
+      display: flex;
+      align-items: center;
+      padding: 88px 40px 40px 40px;
+    }
+
+    /* Reserva zona inferior derecha para que nunca choque con el PFD compacto */
+    .scroll-section.align-right {
+      justify-content: flex-end;
+      align-items: flex-start;
+      padding-top: 108px;
+      padding-bottom: 190px;
+    }
+
+    .tactical-title-block {
+      pointer-events: auto;
+      position: relative;
+      max-width: 410px;
+      background: linear-gradient(160deg, rgba(18, 26, 22, 0.86) 0%, rgba(11, 16, 14, 0.92) 100%);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(180, 204, 190, 0.22);
+      border-top: 1px solid rgba(34, 197, 94, 0.55);
+      border-radius: 16px;
+      padding: 22px 24px;
+      color: #f3f6f4;
+      box-shadow: 0 20px 42px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+      opacity: 0;
+      transform: translateX(-44px);
+      transition:
+        opacity 0.55s var(--ease-airbus),
+        transform 0.62s var(--ease-airbus);
+    }
+
+    .tactical-title-block::before {
+      content: '';
+      position: absolute;
+      inset: -35%;
+      background:
+        radial-gradient(circle at 25% 30%, rgba(235, 244, 252, 0.72) 0%, rgba(235, 244, 252, 0) 58%),
+        radial-gradient(circle at 75% 65%, rgba(215, 232, 246, 0.65) 0%, rgba(215, 232, 246, 0) 62%);
+      opacity: 0.95;
+      transform: scale(1.18);
+      pointer-events: none;
+      z-index: 4;
+      transition: opacity 0.55s var(--ease-airbus), transform 0.65s var(--ease-airbus);
+    }
+
+    .scroll-section.align-right .tactical-title-block {
+      transform: translateX(44px);
+    }
+
+    .card-corner-accent {
+      position: absolute;
+      top: 13px;
+      right: 16px;
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: rgba(34, 197, 94, 0.65);
+    }
+
+    .key-line-header {
+      border-left: 3px solid var(--accent-hud);
+      padding-left: 12px;
+      margin-bottom: 12px;
+    }
+
+    .step-kicker {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent-hud);
+      margin-bottom: 4px;
+      display: block;
+    }
+
+    .block-title {
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 1.2;
+      color: #ffffff;
+      margin-bottom: 4px;
+    }
+
+    .block-subtitle {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: rgba(235, 242, 238, 0.82);
+    }
+
+    .block-body {
+      font-size: 13px;
+      line-height: 1.56;
+      color: rgba(235, 242, 238, 0.88);
+      margin-bottom: 14px;
+    }
+
+    .spec-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 7px;
+    }
+
+    .spec-cell {
+      background-color: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 9px;
+      padding: 8px 10px;
+    }
+
+    .spec-label {
+      font-size: 10px;
+      color: rgba(215, 226, 220, 0.68);
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    .spec-value {
+      font-size: 13px;
+      font-weight: 600;
+      color: #ffffff;
+    }
+
+    /* =========================================================================
+       PANTALLA DE CABINA SIMULADA PFD COMPACTA (SIN SOLAPAR TARJETAS)
+       ========================================================================= */
+    .cockpit-pfd-unit {
+      position: fixed;
+      right: 20px;
+      bottom: 18px;
+      z-index: 50;
+      width: 244px;
+      background: linear-gradient(180deg, #161d1a 0%, #0b0f0d 100%);
+      border: 1.5px solid #2f3b35;
+      border-radius: 13px;
+      padding: 9px 11px;
+      color: #f3f6f4;
+      pointer-events: auto;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      opacity: 0;
+      transform: translateY(20px);
+      transition: opacity 0.65s var(--ease-airbus), transform 0.65s var(--ease-airbus);
+    }
+
+    .cockpit-pfd-unit.ui-ready {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .cockpit-pfd-unit.pfd-hidden {
+      opacity: 0 !important;
+      transform: translateY(20px) !important;
+      pointer-events: none;
+    }
+
+    .pfd-bezel-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 8.5px;
+      font-weight: 700;
+      letter-spacing: 0.07em;
+      color: rgba(215, 226, 220, 0.68);
+      padding-bottom: 5px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      margin-bottom: 6px;
+    }
+
+    .pfd-fma-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 3px;
+      background-color: #060908;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 5px;
+      padding: 2px 4px;
+      font-size: 8.5px;
+      font-weight: 700;
+      text-align: center;
+      margin-bottom: 6px;
+    }
+
+    .pfd-screen-grid {
+      display: grid;
+      grid-template-columns: 40px 1fr 48px;
+      gap: 5px;
+      align-items: center;
+      height: 76px;
+    }
+
+    .pfd-tape {
+      height: 100%;
+      background-color: #070b09;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 5px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 1px;
+      font-size: 8.5px;
+      color: rgba(235, 242, 238, 0.58);
+    }
+
+    .pfd-tape-readout {
+      background-color: #000000;
+      border: 1px solid var(--accent-hud);
+      color: var(--accent-hud);
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 2px 3px;
+      border-radius: 3px;
+      width: 94%;
+      text-align: center;
+    }
+
+    .pfd-horizon-viewport {
+      position: relative;
+      height: 100%;
+      border-radius: 6px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background-color: #1e3a5f;
+    }
+
+    .pfd-horizon-ball {
+      position: absolute;
+      inset: -45%;
+      background: linear-gradient(180deg, #1d5b96 0%, #3b82c4 49.5%, #ffffff 50%, #5c4028 50.5%, #362314 100%);
+      transition: transform 0.12s linear;
+    }
+
+    .pfd-pitch-ladder {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .pfd-pitch-rung {
+      width: 30px;
+      height: 1px;
+      background-color: rgba(255, 255, 255, 0.72);
+    }
+
+    .pfd-aircraft-symbol {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    .pfd-hdg-bar {
+      margin-top: 6px;
+      background-color: #070b09;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 5px;
+      padding: 3px 7px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 9px;
+      color: rgba(235, 242, 238, 0.8);
+    }
+
+    .live-progress-track {
+      height: 4.5px;
+      background-color: #090d0b;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    @keyframes tacStripes {
+      0% { background-position: 0 0; }
+      100% { background-position: 2rem 0; }
+    }
+
+    .live-progress-bar {
+      height: 100%;
+      background-color: var(--accent-hud);
+      background-image: linear-gradient(
+        45deg,
+        #121714 25%,
+        var(--accent-hud) 25%,
+        var(--accent-hud) 50%,
+        #121714 50%,
+        #121714 75%,
+        var(--accent-hud) 75%,
+        var(--accent-hud) 100%
+      );
+      background-size: 2rem 2rem;
+      animation: tacStripes 1.1s linear infinite;
+      transition: width 0.2s ease;
+    }
+
+    .live-progress-bar.alert {
+      background-color: var(--alert-red);
+      background-image: linear-gradient(
+        45deg,
+        #7f1d1d 25%,
+        var(--alert-red) 25%,
+        var(--alert-red) 50%,
+        #7f1d1d 50%,
+        #7f1d1d 75%,
+        var(--alert-red) 75%,
+        var(--alert-red) 100%
+      );
+    }
+
+    /* =========================================================================
+       TRANSICIONES SUAVES ENTRE PÁGINAS Y PANELES LATERALES
+       ========================================================================= */
+    .side-drawer {
+      position: fixed;
+      top: 82px;
+      bottom: 18px;
+      left: 18px;
+      width: 382px;
+      background-color: var(--tac-glass-drawer);
+      backdrop-filter: blur(20px);
+      color: #f3f6f4;
+      border: 1px solid var(--tac-border);
+      border-radius: 16px;
+      z-index: 40;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      transform: translateX(-28px);
+      pointer-events: none;
+      transition: opacity 0.45s var(--ease-airbus), transform 0.45s var(--ease-airbus);
+    }
+
+    .side-drawer.right {
+      right: 18px;
+      left: auto;
+      transform: translateX(28px);
+    }
+
+    .side-drawer.visible {
+      opacity: 1;
+      transform: translateX(0);
+      pointer-events: auto;
+    }
+
+    .drawer-scroll-body {
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    .drawer-header {
+      background: linear-gradient(180deg, rgba(34, 197, 94, 0.12) 0%, rgba(16, 22, 19, 0.4) 100%);
+      padding: 20px 22px;
+      border-bottom: 1px solid var(--tac-border);
+    }
+
+    .drawer-header h2 {
+      font-size: 17px;
+      font-weight: 700;
+      margin-top: 4px;
+      color: #ffffff;
+    }
+
+    .drawer-section {
+      padding: 16px 22px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .drawer-section-title {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent-hud);
+      margin-bottom: 10px;
+    }
+
+    .search-bom-input {
+      width: 100%;
+      background-color: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--tac-border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 12.5px;
+      margin-bottom: 10px;
+      outline: none;
+    }
+
+    .search-bom-input:focus {
+      border-color: var(--accent-hud);
+    }
+
+    .bom-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .bom-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      background-color: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .bom-item:hover,
+    .bom-item.selected {
+      border-color: var(--accent-hud);
+      background-color: rgba(34, 197, 94, 0.1);
+    }
+
+    .bom-item-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .bom-item-name {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #ffffff;
+    }
+
+    .bom-item-code {
+      font-size: 11px;
+      color: rgba(215, 226, 220, 0.65);
+    }
+
+    .toggle-pill {
+      padding: 5px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background-color: rgba(255, 255, 255, 0.06);
+      color: #e5ece8;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .toggle-pill:hover {
+      border-color: var(--accent-hud);
+    }
+
+    .toggle-pill.mounted {
+      background-color: rgba(34, 197, 94, 0.2);
+      color: var(--accent-hud);
+      border-color: rgba(34, 197, 94, 0.5);
+    }
+
+    .toggle-pill.removed {
+      background-color: rgba(239, 68, 68, 0.16);
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.5);
+    }
+
+    .control-row {
+      margin-bottom: 13px;
+    }
+
+    .control-label-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 500;
+      margin-bottom: 5px;
+      color: rgba(235, 242, 238, 0.9);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-hud);
+      cursor: pointer;
+    }
+
+    .dark-spec-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+
+    .dark-spec-table th {
+      text-align: left;
+      padding: 8px 10px;
+      color: rgba(215, 226, 220, 0.65);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      font-weight: 500;
+    }
+
+    .dark-spec-table td {
+      text-align: right;
+      padding: 8px 10px;
+      color: #ffffff;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      font-weight: 600;
+    }
+
+    .full-workspace {
+      position: fixed;
+      top: 68px;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background-color: rgba(242, 244, 243, 0.96);
+      backdrop-filter: blur(12px);
+      color: var(--text-primary);
+      z-index: 45;
+      overflow-y: auto;
+      padding: 28px 44px;
+      opacity: 0;
+      transform: translateY(20px);
+      pointer-events: none;
+      transition: opacity 0.45s var(--ease-airbus), transform 0.45s var(--ease-airbus);
+    }
+
+    .full-workspace.visible {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+
+    .workspace-container {
+      max-width: 1260px;
+      margin: 0 auto;
+    }
+
+    .workspace-banner {
+      background-color: var(--tac-bg-dark);
+      color: #ffffff;
+      padding: 24px 28px;
+      border-radius: 14px;
+      margin-bottom: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-left: 4px solid var(--accent-hud);
+    }
+
+    .sub-tabs-bar {
+      display: flex;
+      background-color: var(--tac-surface);
+      border-radius: 10px;
+      padding: 0 12px;
+      margin-bottom: 20px;
+    }
+
+    .tab-btn {
+      position: relative;
+      background: transparent;
+      border: none;
+      color: rgba(255, 255, 255, 0.72);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 14px 18px;
+      cursor: pointer;
+    }
+
+    .tab-btn:hover,
+    .tab-btn.active {
+      color: #ffffff;
+    }
+
+    .tab-btn::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 3px;
+      background-color: var(--accent-hud);
+      transform: scaleX(0);
+      transform-origin: left center;
+      transition: transform 0.45s var(--ease-airbus);
+    }
+
+    .tab-btn:hover::after,
+    .tab-btn.active::after {
+      transform: scaleX(1);
+    }
+
+    .cad-card {
+      background-color: #ffffff;
+      border: 1px solid #d8dedb;
+      border-radius: 14px;
+      padding: 22px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.04);
+    }
+
+    .cad-canvas-frame {
+      width: 100%;
+      background-color: #ffffff;
+      border: 1px solid var(--tac-bg-dark);
+      border-radius: 8px;
+      padding: 14px;
+    }
+
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 14px;
+      font-size: 12.5px;
+    }
+
+    .data-table th {
+      text-align: left;
+      padding: 11px 14px;
+      background-color: var(--bg-light);
+      border-bottom: 1px solid #d8dedb;
+      color: var(--tac-bg-dark);
+      font-weight: 600;
+    }
+
+    .data-table td {
+      padding: 11px 14px;
+      border-bottom: 1px solid #e6ebe8;
+      color: var(--text-primary);
+    }
+
+    .data-table tr.active-step-row {
+      background-color: #eef7f1;
+    }
+
+    .assembly-stepper-card {
+      background: linear-gradient(135deg, #101613 0%, #19231e 100%);
+      color: #ffffff;
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      border-radius: 14px;
+      padding: 22px 26px;
+      margin-bottom: 20px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 24px;
+      align-items: center;
+    }
+
+    #part-tooltip {
+      position: fixed;
+      pointer-events: none;
+      z-index: 80;
+      background-color: var(--tac-bg-dark);
+      color: #ffffff;
+      border: 1px solid var(--accent-hud);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 12px;
+      display: none;
+    }
+
+    .editorial-footer-seal {
+      position: fixed;
+      bottom: 18px;
+      left: 24px;
+      z-index: 35;
+      background-color: rgba(14, 19, 17, 0.8);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--tac-border);
+      border-radius: 999px;
+      padding: 6px 14px;
+      color: rgba(235, 242, 238, 0.85);
+      font-size: 10.5px;
+      letter-spacing: 0.05em;
+      pointer-events: none;
+    }
+
+    .model-load-panel {
+      position: fixed;
+      top: 84px;
+      left: 50%;
+      z-index: 30;
+      width: min(390px, calc(100vw - 32px));
+      padding: 13px 16px;
+      color: #f3f6f4;
+      background: rgba(13, 18, 16, 0.82);
+      border: 1px solid rgba(220, 232, 245, 0.2);
+      border-radius: 12px;
+      backdrop-filter: blur(18px);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.24);
+      opacity: 0;
+      transform: translate(-50%, -8px);
+      pointer-events: none;
+      transition: opacity 0.4s ease, transform 0.4s ease;
+    }
+
+    .model-load-panel.visible {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
+    .model-load-panel.error {
+      border-color: rgba(248, 113, 113, 0.7);
+    }
+
+    .model-load-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 7px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.11em;
+      text-transform: uppercase;
+    }
+
+    #model-load-status {
+      color: rgba(235, 242, 238, 0.82);
+      font-size: 11px;
+      line-height: 1.45;
+    }
+
+    #model-load-percent {
+      color: var(--accent-hud);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .model-load-track {
+      height: 3px;
+      margin-top: 10px;
+      overflow: hidden;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.13);
+    }
+
+    #model-load-progress {
+      width: 0;
+      height: 100%;
+      background: linear-gradient(90deg, #5eea91, #b9f4ce);
+      transition: width 0.2s ease;
+    }
+
+    .model-load-panel.error #model-load-progress {
+      background: #f87171;
+    }
+
+    .render-performance {
+      position: fixed;
+      top: 80px;
+      right: 20px;
+      z-index: 90;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 11px;
+      border: 1px solid rgba(202, 219, 226, 0.18);
+      border-radius: 8px;
+      background: rgba(13, 21, 27, 0.84);
+      color: rgba(229, 239, 234, 0.78);
+      font-family: inherit;
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      pointer-events: none;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    .render-performance strong {
+      color: #e8f4ec;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0;
+    }
+
+    .render-performance-dot {
+      width: 7px;
+      height: 7px;
+      flex: 0 0 7px;
+      border-radius: 50%;
+      background: #9ca3af;
+    }
+
+    .render-performance[data-performance="good"] .render-performance-dot {
+      background: #4ade80;
+    }
+
+    .render-performance[data-performance="moderate"] .render-performance-dot {
+      background: #facc15;
+    }
+
+    .render-performance[data-performance="low"] .render-performance-dot {
+      background: #f87171;
+    }
+
+    .stl-inspector-card {
+      position: fixed;
+      top: 82px;
+      left: 18px;
+      z-index: 40;
+      width: min(320px, calc(100vw - 36px));
+      padding: 21px;
+      color: #f3f6f4;
+      background: rgba(15, 21, 18, 0.9);
+      border: 1px solid var(--tac-border);
+      border-radius: 15px;
+      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.4);
+      backdrop-filter: blur(18px);
+      opacity: 0;
+      transform: translateX(-16px);
+      pointer-events: none;
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+
+    .stl-inspector-card.visible {
+      opacity: 1;
+      transform: translateX(0);
+      pointer-events: auto;
+    }
+
+    .stl-inspector-card h2 {
+      margin: 4px 0 9px;
+      color: #fff;
+      font-size: 17px;
+      line-height: 1.25;
+    }
+
+    .stl-inspector-card p {
+      color: rgba(235, 242, 238, 0.78);
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    .stl-inspector-metric {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      margin: 14px 0;
+      padding: 11px 0;
+      border-top: 1px solid var(--tac-border);
+      border-bottom: 1px solid var(--tac-border);
+      color: rgba(235, 242, 238, 0.72);
+      font-size: 11px;
+    }
+
+    .stl-inspector-metric strong {
+      color: var(--accent-hud);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 9px;
+      margin-top: 18px;
+    }
+
+    .hero-actions .tactical-btn-primary {
+      padding: 11px 15px;
+    }
+
+    .hero-secondary-link {
+      display: inline-flex;
+      align-items: center;
+      padding: 10px 4px;
+      color: rgba(235, 242, 238, 0.76);
+      font-size: 12px;
+      text-decoration: none;
+      transition: color 0.2s ease;
+    }
+
+    .hero-secondary-link:hover,
+    .hero-secondary-link:focus-visible {
+      color: #fff;
+    }
+
+    .scroll-section:first-child .tactical-title-block {
+      max-width: 390px;
+      padding: 22px;
+      border-radius: 16px;
+      background:
+        radial-gradient(ellipse at 100% 0%, rgba(34, 197, 94, 0.13), transparent 48%),
+        linear-gradient(155deg, rgba(18, 26, 22, 0.9), rgba(11, 16, 14, 0.94));
+    }
+
+    .scroll-section:first-child {
+      align-items: flex-start;
+      padding-top: 88px;
+      padding-left: clamp(24px, 3.2vw, 56px);
+    }
+
+    .scroll-section:first-child .block-title {
+      margin: 7px 0 6px;
+      font-size: clamp(38px, 4vw, 48px);
+      letter-spacing: -0.055em;
+      line-height: 0.98;
+    }
+
+    .scroll-section:first-child .block-subtitle {
+      max-width: 320px;
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+
+    .scroll-section:first-child .block-body {
+      max-width: 340px;
+      margin-top: 11px;
+      margin-bottom: 12px;
+      font-size: 12px;
+    }
+
+    .hero-spec-details {
+      margin-top: 12px;
+      border-top: 1px solid rgba(220, 232, 245, 0.12);
+      border-bottom: 1px solid rgba(220, 232, 245, 0.12);
+    }
+
+    .hero-spec-details summary {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 10px;
+      min-height: 42px;
+      color: rgba(235, 242, 238, 0.84);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      list-style: none;
+    }
+
+    .hero-spec-details summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .hero-spec-summary {
+      color: rgba(235, 242, 238, 0.58);
+      font-size: 9px;
+      font-weight: 500;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .hero-spec-details summary::after {
+      content: '+';
+      color: var(--accent-hud);
+      font-size: 16px;
+      font-weight: 400;
+      line-height: 1;
+    }
+
+    .hero-spec-details[open] summary::after {
+      content: '−';
+    }
+
+    .hero-spec-details .spec-grid {
+      margin: 2px 0 10px;
+    }
+
+    .hero-spec-details .spec-cell {
+      padding: 7px 9px;
+    }
+
+    .hero-source-note {
+      margin: 0 0 12px;
+      color: rgba(235, 242, 238, 0.62);
+      font-size: 10px;
+      line-height: 1.45;
+    }
+
+    .hero-source-note a {
+      color: #72e59a;
+      text-decoration: none;
+    }
+
+    .hero-source-note a:hover {
+      text-decoration: underline;
+    }
+
+    .scroll-section:first-child .hero-actions {
+      margin-top: 12px;
+    }
+
+    .stl-inspector-card {
+      width: min(300px, calc(100vw - 36px));
+      padding: 18px;
+      background: rgba(12, 18, 15, 0.88);
+      border-color: rgba(200, 219, 207, 0.18);
+      border-radius: 14px;
+    }
+
+    .stl-inspector-card h2 {
+      font-size: 16px;
+    }
+
+    .stl-inspector-card p {
+      font-size: 11.5px;
+    }
+
+    @media (max-width: 1180px) {
+      header.tactical-topbar {
+        padding: 0 16px;
+        gap: 4px;
+      }
+
+      .brand-lockup {
+        gap: 10px;
+      }
+
+      .airbus-logo-zone {
+        padding: 6px;
+      }
+
+      .topbar-tab {
+        padding: 0 8px;
+        font-size: 11px;
+      }
+
+      .topbar-actions .sys-pill-btn:not(#btn-auto-cruise) {
+        display: none;
+      }
+
+      .program-badge {
+        font-size: 8px;
+      }
+
+      .program-name {
+        font-size: 11px;
+      }
+    }
+
+    @media (max-width: 760px) {
+      header.tactical-topbar {
+        height: auto;
+        min-height: 62px;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        padding: 8px 12px 0;
+      }
+
+      .brand-lockup {
+        min-height: 42px;
+      }
+
+      .program-badge {
+        font-size: 7px;
+      }
+
+      .program-name {
+        max-width: 180px;
+        overflow: hidden;
+        font-size: 10px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      nav.topbar-nav {
+        order: 3;
+        width: calc(100% + 24px);
+        height: 40px;
+        margin: 0 -12px;
+        padding: 0 8px;
+        overflow-x: auto;
+        background: rgba(13, 18, 16, 0.96);
+        scrollbar-width: none;
+      }
+
+      nav.topbar-nav::-webkit-scrollbar {
+        display: none;
+      }
+
+      .topbar-tab {
+        flex: 0 0 auto;
+        padding: 0 10px;
+        font-size: 10px;
+      }
+
+      .topbar-actions {
+        gap: 4px;
+      }
+
+      .topbar-actions .sys-pill-btn {
+        padding: 6px 9px;
+        font-size: 10px;
+      }
+
+      .topbar-actions .sys-pill-btn:not(#btn-auto-cruise) {
+        display: none;
+      }
+
+      .clean-view-toggle {
+        display: none;
+      }
+
+      .render-performance {
+        display: none;
+      }
+
+      .model-load-panel {
+        top: 116px;
+      }
+
+      .scroll-section,
+      .scroll-section.align-right {
+        min-height: 105vh;
+        align-items: flex-end;
+        justify-content: center;
+        padding: 120px 16px 30px;
+      }
+
+      .scroll-section:first-child {
+        align-items: center;
+        padding-top: 150px;
+      }
+
+      .scroll-section:first-child .tactical-title-block {
+        width: 100%;
+        padding: 24px 20px;
+      }
+
+      .scroll-section:first-child .block-title {
+        font-size: clamp(38px, 12vw, 54px);
+      }
+
+      .tactical-title-block {
+        width: min(100%, 430px);
+        padding: 20px;
+      }
+
+      .cockpit-pfd-unit {
+        right: 12px;
+        bottom: 12px;
+        width: 208px;
+        transform: scale(0.86);
+        transform-origin: bottom right;
+      }
+
+      .editorial-footer-seal {
+        display: none;
+      }
+
+      .side-drawer {
+        top: 110px;
+        bottom: 12px;
+        left: 10px;
+        width: min(340px, calc(100vw - 20px));
+      }
+
+      .side-drawer.right {
+        right: 10px;
+        left: auto;
+      }
+
+      .stl-inspector-card {
+        top: 110px;
+        left: 10px;
+        width: min(320px, calc(100vw - 20px));
+      }
+
+      .full-workspace {
+        top: 102px;
+        padding: 18px 14px;
+      }
+
+      .workspace-banner {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 14px;
+        padding: 20px;
+      }
+
+      .sub-tabs-bar {
+        overflow-x: auto;
+      }
+
+      .tab-btn {
+        flex: 0 0 auto;
+        padding: 12px;
+        font-size: 11px;
+      }
+
+      .cad-card {
+        padding: 12px;
+        overflow-x: auto;
+      }
+
+      .assembly-stepper-card {
+        grid-template-columns: 1fr;
+        padding: 18px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        scroll-behavior: auto !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    .carbon-grid-tactical {
+      display: none;
+    }
+
+    .brand-lockup {
+      gap: 13px;
+    }
+
+    .program-badge {
+      color: #9dcdbb;
+      letter-spacing: 0.12em;
+    }
+
+    .program-name {
+      letter-spacing: -0.015em;
+    }
+
+    header.tactical-topbar {
+      border-bottom-color: rgba(202, 219, 226, 0.13);
+      box-shadow: 0 8px 30px rgba(8, 15, 20, 0.12);
+    }
+
+    .topbar-actions {
+      gap: 6px;
+    }
+
+    .sys-pill-btn,
+    .clean-view-toggle {
+      min-height: 34px;
+      padding: 0 11px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.045);
+      border-color: rgba(194, 212, 220, 0.15);
+      color: rgba(235, 242, 238, 0.84);
+      transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+    }
+
+    .sys-pill-btn:hover:not(:disabled),
+    .clean-view-toggle:hover,
+    .clean-view-toggle[aria-pressed="true"] {
+      background: rgba(118, 203, 176, 0.1);
+      border-color: rgba(118, 203, 176, 0.42);
+    }
+
+    .sys-pill-btn.active-state {
+      background: rgba(118, 203, 176, 0.13);
+      border-color: rgba(118, 203, 176, 0.48);
+    }
+
+    .topbar-tab.active {
+      color: #e7f4ee;
+      background: rgba(118, 203, 176, 0.12);
+      box-shadow: inset 0 0 0 1px rgba(118, 203, 176, 0.19);
+    }
+
+    button:focus-visible,
+    a:focus-visible,
+    summary:focus-visible {
+      outline: 2px solid rgba(142, 210, 187, 0.8);
+      outline-offset: 3px;
+    }
+
+    .tactical-btn-primary {
+      min-height: 42px;
+      padding: 0 16px;
+      background: #29444a;
+      border: 1px solid rgba(142, 210, 187, 0.35);
+      border-radius: 9px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+    }
+
+    .tactical-btn-primary:hover:not(:disabled) {
+      background: #34575a;
+      border-color: rgba(142, 210, 187, 0.65);
+    }
+
+    .tactical-btn-primary::after {
+      display: none;
+    }
+
+    .tactical-title-block {
+      background: linear-gradient(155deg, rgba(19, 30, 36, 0.94), rgba(13, 21, 27, 0.96));
+      border: 1px solid rgba(202, 219, 226, 0.16);
+      border-top-color: rgba(142, 210, 187, 0.4);
+      border-radius: 18px;
+      box-shadow: 0 22px 60px rgba(7, 14, 19, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.045);
+      filter: none;
+      transition: opacity 0.55s var(--ease-airbus), transform 0.62s var(--ease-airbus);
+    }
+
+    .tactical-title-block::before {
+      display: none;
+    }
+
+    .scroll-section:not(.align-right) .tactical-title-block {
+      transform: translateX(-44px);
+    }
+
+    .scroll-section.align-right .tactical-title-block {
+      transform: translateX(44px);
+    }
+
+    @media (min-width: 761px) {
+      #view-expositor .tactical-title-block {
+        position: fixed;
+        z-index: 36;
+        top: 50%;
+        left: clamp(24px, 3.2vw, 56px);
+        right: auto;
+        width: min(410px, calc(100vw - 80px));
+        max-height: calc(100vh - 128px);
+        margin: 0;
+        overflow-y: auto;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transform: translateY(-50%) translateX(-64px);
+        transition:
+          opacity 0.35s var(--ease-airbus),
+          transform 0.42s var(--ease-airbus),
+          visibility 0s linear 0.42s;
+      }
+
+      #view-expositor .scroll-section.align-right .tactical-title-block {
+        left: auto;
+        right: clamp(24px, 3.2vw, 56px);
+        transform: translateY(-50%) translateX(64px);
+      }
+
+      #view-expositor .scroll-section.tour-active .tactical-title-block {
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+        transform: translateY(-50%) translateX(0);
+        transition-delay: 0s;
+      }
+
+      #view-expositor .scroll-section:first-child .tactical-title-block {
+        top: 88px;
+        width: min(390px, calc(100vw - 80px));
+        transform: translateX(-64px);
+      }
+
+      #view-expositor .scroll-section:first-child.tour-active .tactical-title-block {
+        transform: translateX(0);
+      }
+    }
+
+    .scroll-section:first-child .tactical-title-block {
+      background:
+        radial-gradient(ellipse at 100% 0%, rgba(118, 203, 176, 0.07), transparent 52%),
+        linear-gradient(155deg, rgba(19, 30, 36, 0.95), rgba(13, 21, 27, 0.97));
+    }
+
+    .key-line-header {
+      border-left-color: var(--accent-hud);
+    }
+
+    .card-corner-accent {
+      color: rgba(157, 205, 187, 0.78);
+      letter-spacing: 0.12em;
+    }
+
+    .spec-cell {
+      background: rgba(255, 255, 255, 0.035);
+      border-color: rgba(202, 219, 226, 0.1);
+      border-radius: 8px;
+    }
+
+    .hero-secondary-link {
+      color: rgba(229, 239, 234, 0.72);
+    }
+
+    .cockpit-pfd-unit {
+      width: 294px;
+      padding: 14px 16px 13px;
+      background: rgba(16, 25, 31, 0.84);
+      border: 1px solid rgba(202, 219, 226, 0.17);
+      border-left: 2px solid rgba(118, 203, 176, 0.58);
+      border-radius: 14px;
+      backdrop-filter: blur(18px);
+      box-shadow: 0 18px 48px rgba(8, 15, 20, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.045);
+    }
+
+    .pfd-bezel-top {
+      padding-bottom: 9px;
+      margin-bottom: 0;
+      border-bottom-color: rgba(202, 219, 226, 0.12);
+      color: rgba(221, 233, 237, 0.58);
+      font-size: 9px;
+      letter-spacing: 0.12em;
+    }
+
+    #pfd-ap-status {
+      color: #9dcdbb;
+      font-size: 8px;
+    }
+
+    .pfd-fma-strip {
+      grid-template-columns: 1fr 1fr auto;
+      gap: 10px;
+      margin: 0;
+      padding: 11px 0;
+      background: transparent;
+      border: 0;
+      border-bottom: 1px solid rgba(202, 219, 226, 0.12);
+      border-radius: 0;
+      color: rgba(229, 239, 234, 0.72);
+      font-size: 9px;
+      letter-spacing: 0.07em;
+      text-align: left;
+    }
+
+    .pfd-fma-strip span:last-child {
+      color: var(--accent-hud);
+      text-align: right;
+    }
+
+    .pfd-screen-grid {
+      display: none;
+    }
+
+    .pfd-hdg-bar {
+      gap: 10px;
+      margin-top: 0;
+      padding: 12px 0 8px;
+      background: transparent;
+      border: 0;
+      border-radius: 0;
+      color: rgba(229, 239, 234, 0.76);
+      font-size: 10px;
+    }
+
+    #hud-phase-label {
+      min-width: 0;
+      overflow: hidden;
+      color: rgba(229, 239, 234, 0.78);
+      font-size: 10px;
+      font-weight: 500;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .pfd-hdg-bar .toggle-pill {
+      flex: 0 0 auto;
+      min-height: 30px;
+      padding: 0 11px;
+      border-radius: 7px;
+      background: rgba(118, 203, 176, 0.1);
+      border-color: rgba(118, 203, 176, 0.28);
+      color: #d7eee4;
+      font-size: 10px;
+    }
+
+    .pfd-progress {
+      margin-top: 1px;
+    }
+
+    .live-progress-track {
+      height: 2px;
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .live-progress-bar {
+      background: linear-gradient(90deg, #579c86, #9bd9bd);
+      background-image: linear-gradient(90deg, #579c86, #9bd9bd);
+      animation: none;
+    }
+
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .stl-inspector-card,
+    .side-drawer {
+      background-color: rgba(17, 27, 33, 0.95);
+      border-color: rgba(202, 219, 226, 0.15);
+      box-shadow: 0 22px 56px rgba(7, 14, 19, 0.3);
+    }
+
+    .drawer-header {
+      background: linear-gradient(180deg, rgba(118, 203, 176, 0.07), rgba(16, 25, 31, 0.3));
+    }
+
+    .drawer-section-title {
+      color: #9dcdbb;
+    }
+
+    .bom-item,
+    .search-bom-input {
+      border-color: rgba(202, 219, 226, 0.12);
+      border-radius: 8px;
+    }
+
+    .bom-item:hover,
+    .bom-item.selected {
+      border-color: rgba(118, 203, 176, 0.48);
+      background: rgba(118, 203, 176, 0.08);
+    }
+
+    .toggle-pill {
+      border-radius: 7px;
+      border-color: rgba(202, 219, 226, 0.17);
+    }
+
+    .toggle-pill.mounted {
+      color: #a9ddc9;
+      background: rgba(118, 203, 176, 0.1);
+      border-color: rgba(118, 203, 176, 0.3);
+    }
+
+    .full-workspace {
+      top: 64px;
+      background: rgba(241, 245, 244, 0.97);
+    }
+
+    .workspace-banner {
+      background: linear-gradient(120deg, #15232b, #20343b);
+      border-left: 3px solid var(--accent-hud);
+      border-radius: 16px;
+      box-shadow: 0 14px 35px rgba(16, 31, 39, 0.12);
+    }
+
+    .sub-tabs-bar {
+      background: #17252c;
+      border: 1px solid rgba(202, 219, 226, 0.1);
+      border-radius: 11px;
+    }
+
+    .cad-card {
+      border-color: #dce4e2;
+      border-radius: 16px;
+      box-shadow: 0 12px 34px rgba(24, 43, 52, 0.06);
+    }
+
+    .assembly-stepper-card {
+      background: linear-gradient(120deg, #15232b, #20343b);
+      border-color: rgba(118, 203, 176, 0.28);
+      border-radius: 16px;
+      box-shadow: 0 14px 35px rgba(16, 31, 39, 0.12);
+    }
+
+    .editorial-footer-seal {
+      color: rgba(229, 239, 234, 0.65);
+      background: rgba(16, 25, 31, 0.58);
+      border-color: rgba(202, 219, 226, 0.1);
+      font-size: 9px;
+      letter-spacing: 0.1em;
+    }
+
+    @media (min-width: 761px) and (max-width: 1180px) {
+      .topbar-nav {
+        max-width: 54vw;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+
+      .topbar-nav::-webkit-scrollbar {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="intro-sky-veil" aria-live="polite">
+    <div class="intro-load-card">
+      <div class="intro-brand">
+        <img src="assets/branding/airbus-logo.png" alt="Airbus">
+        <span class="intro-brand-name">A400M Atlas · Modelo digital independiente</span>
+      </div>
+      <h1 class="intro-load-title">Preparando la maqueta</h1>
+      <p id="intro-status">Cargando la geometría original y preparando la escena 3D.</p>
+      <div class="intro-progress-meta">
+        <span>STL original</span>
+        <span id="intro-percent">0 %</span>
+      </div>
+      <div class="intro-progress-track" role="progressbar" aria-label="Carga de la maqueta STL" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div id="intro-progress"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="carbon-grid-tactical"></div>
+
+  <!-- Barra superior táctica -->
+  <header class="tactical-topbar" id="main-topbar">
+    <div class="brand-lockup">
+      <div class="airbus-logo-zone">
+        <img src="assets/branding/airbus-logo.png" alt="Airbus">
+      </div>
+      <div class="program-divider"></div>
+      <div class="program-title">
+        <span class="program-badge">MODELO DIGITAL · INDEPENDIENTE</span>
+        <span class="program-name">A400M Atlas</span>
+      </div>
+    </div>
+
+    <nav class="topbar-nav" role="tablist">
+      <button class="topbar-tab active" data-mode="expositor" onclick="switchMode('expositor')">Presentación</button>
+      <button class="topbar-tab" data-mode="inspector" onclick="switchMode('inspector')">Inspector 3D</button>
+      <button class="topbar-tab" data-mode="cfd" onclick="switchMode('cfd')">Flujo visual</button>
+      <button class="topbar-tab" data-mode="planos" onclick="switchMode('planos')">Esquemas 2D</button>
+      <button class="topbar-tab" data-mode="montaje" onclick="switchMode('montaje')">Fases de montaje</button>
+    </nav>
+
+    <div class="topbar-actions">
+      <button class="sys-pill-btn" id="btn-auto-cruise" onclick="toggleAutoScroll()" title="Iniciar recorrido guiado por la maqueta">
+        <span class="status-led"></span>
+        <span id="auto-cruise-label">Recorrido guiado</span>
+      </button>
+      <button class="sys-pill-btn" id="btn-rear-ramp" onclick="toggleRearRamp()">
+        <span class="status-led"></span>
+        <span id="ramp-btn-label">Rampa: Cerrada</span>
+      </button>
+      <button class="sys-pill-btn" id="btn-landing-gear" onclick="toggleLandingGear()">
+        <span class="status-led"></span>
+        <span id="gear-btn-label">Tren: Recogido</span>
+      </button>
+      <button class="clean-view-toggle" id="btn-clean-view" onclick="toggleCleanView()" aria-pressed="false" title="Ocultar paneles y ampliar la vista del avión">
+        <span class="status-led"></span>
+        <span id="clean-view-label">Vista libre</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Escena 3D -->
+  <div id="viewport-3d"></div>
+  <div class="render-performance" id="render-performance" data-performance="initial" aria-label="Frecuencia de renderizado 3D">
+    <span class="render-performance-dot" aria-hidden="true"></span>
+    <span>FPS</span>
+    <strong id="render-fps-value">--</strong>
+    <span id="render-fps-state">3D</span>
+  </div>
+  <aside class="stl-inspector-card" id="stl-inspector-card" aria-label="Detalles del modelo STL">
+    <span class="step-kicker">GEOMETRÍA ORIGINAL // STL</span>
+    <h2>Maqueta de alta resolución</h2>
+    <p>Estás viendo el archivo STL importado y ajustado a escala para esta escena.</p>
+    <p id="stl-propeller-status" aria-live="polite">Preparando la separación de las cuatro hélices…</p>
+    <div class="stl-inspector-metric">
+      <span>Triángulos de la malla</span>
+      <strong id="stl-triangle-count">—</strong>
+    </div>
+    <p id="stl-interior-status" aria-live="polite">El fuselaje conserva su forma exterior. La bodega interior es una reconstrucción visual aproximada.</p>
+    <button class="tactical-btn-primary" id="btn-stl-cutaway" style="margin-top:8px;" onclick="toggleSTLFuselageCutaway()" disabled>Abrir corte de bodega</button>
+    <p>Arrastra para girar · rueda para acercar. Las hélices se aíslan al cargar el STL; el resto del fuselaje permanece como malla original. El interior no está contenido en el archivo.</p>
+    <button class="tactical-btn-primary" style="margin-top:12px;" onclick="showProceduralInspector()">Explorar despiece conceptual</button>
+  </aside>
+  <div class="model-load-panel visible" id="model-load-panel" role="status" aria-live="polite">
+    <div class="model-load-heading">
+      <span>Geometría de la maqueta</span>
+      <span id="model-load-percent">0 %</span>
+    </div>
+    <p id="model-load-status">Preparando el modelo STL de alta resolución…</p>
+    <div class="model-load-track" aria-hidden="true"><div id="model-load-progress"></div></div>
+  </div>
+  <div id="part-tooltip"></div>
+
+  <!-- MODO 1: EXPOSITOR EN VUELO CON TARJETAS NARRATIVAS -->
+  <main id="view-expositor">
+    <section class="scroll-section tour-active" data-step="0">
+      <div class="tactical-title-block">
+        <span class="card-corner-accent">STA // 01</span>
+        <div class="key-line-header">
+          <span class="step-kicker">MODELO 3D // EXPLORACIÓN AÉREA</span>
+          <h1 class="block-title">A400M Atlas</h1>
+          <p class="block-subtitle">Transporte táctico, explorado en una maqueta digital.</p>
+        </div>
+        <p class="block-body">Explora el STL original o entra al Inspector para girarlo libremente.</p>
+        <details class="hero-spec-details">
+          <summary>
+            <span>Ficha rápida</span>
+            <span class="hero-spec-summary">42,4 m · 45,1 m · 37 t · M 0,72</span>
+          </summary>
+          <div class="spec-grid">
+            <div class="spec-cell"><span class="spec-label">Envergadura</span><span class="spec-value">42,40 m</span></div>
+            <div class="spec-cell"><span class="spec-label">Longitud total</span><span class="spec-value">45,10 m</span></div>
+            <div class="spec-cell"><span class="spec-label">Carga útil máx.</span><span class="spec-value">37.000 kg</span></div>
+            <div class="spec-cell"><span class="spec-label">Velocidad máx.</span><span class="spec-value">Mach 0,72</span></div>
+          </div>
+          <p class="hero-source-note">Datos operativos contrastados con <a href="https://www.airbus.com/en/products-services/defence/military-aircraft/a400m" target="_blank" rel="noopener noreferrer">Airbus · A400M</a>. Las cotas del modelo y detalles no publicados son orientativos.</p>
+        </details>
+        <div class="hero-actions">
+          <button class="tactical-btn-primary" onclick="switchMode('inspector')">Explorar el modelo <span aria-hidden="true">↗</span></button>
+          <a class="hero-secondary-link" href="#section-details" onclick="window.scrollTo({top: window.innerHeight, behavior: 'smooth'}); return false;">Descubrir la maqueta ↓</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="scroll-section align-right" id="section-details" data-step="1">
+      <div class="tactical-title-block">
+        <span class="card-corner-accent">STA // 02</span>
+        <div class="key-line-header">
+          <span class="step-kicker">02 // PROA AERODINÁMICA Y CABINA</span>
+          <h2 class="block-title">Cabina de vuelo</h2>
+          <p class="block-subtitle">La geometría interior no está incluida en el STL</p>
+        </div>
+        <p class="block-body">El archivo recibido solo permite inspeccionar la superficie exterior. Los instrumentos, asientos y estructuras interiores requerirían una reconstrucción independiente y no se presentan aquí como geometría recuperada.</p>
+        <div class="spec-grid">
+          <div class="spec-cell"><span class="spec-label">Carga útil máxima</span><span class="spec-value">37 t</span></div>
+          <div class="spec-cell"><span class="spec-label">Combustible interno</span><span class="spec-value">Hasta 51 t</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="scroll-section" data-step="2">
+      <div class="tactical-title-block">
+        <span class="card-corner-accent">STA // 03</span>
+        <div class="key-line-header">
+          <span class="step-kicker">03 // PLANTA MOTRIZ</span>
+          <h2 class="block-title">Cuatro Europrop TP400-D6</h2>
+          <p class="block-subtitle">Cuatro motores turbohélice con hélices animadas desde el STL</p>
+        </div>
+        <p class="block-body">Las cuatro hélices se aíslan directamente de la malla original y giran de forma independiente. Las góndolas y el resto del avión conservan la geometría STL, sin sustituirla por el modelo paramétrico conceptual.</p>
+        <div class="spec-grid">
+          <div class="spec-cell"><span class="spec-label">Motores</span><span class="spec-value">4 turbohélices</span></div>
+          <div class="spec-cell"><span class="spec-label">Velocidad máxima</span><span class="spec-value">Mach 0,72</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="scroll-section align-right" data-step="3">
+      <div class="tactical-title-block">
+        <span class="card-corner-accent">STA // 04</span>
+        <div class="key-line-header">
+          <span class="step-kicker">04 // ALA ALTA SUPERCRÍTICA</span>
+          <h2 class="block-title">Ala alta</h2>
+          <p class="block-subtitle">Forma exterior visible en el STL; estructura interna no disponible</p>
+        </div>
+        <p class="block-body">La forma alar puede inspeccionarse en la maqueta, pero el STL no contiene materiales, largueros ni uniones identificables. Esos detalles solo se añadirán como reconstrucción conceptual si se validan con referencias públicas.</p>
+        <div class="spec-grid">
+          <div class="spec-cell"><span class="spec-label">Combustible interno máx.</span><span class="spec-value">51 t</span></div>
+          <div class="spec-cell"><span class="spec-label">Carga útil máxima</span><span class="spec-value">37 t</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="scroll-section" data-step="4">
+      <div class="tactical-title-block">
+        <span class="card-corner-accent">STA // 05</span>
+        <div class="key-line-header">
+          <span class="step-kicker">05 // EMPENAJE EN T Y AUTOPROTECCIÓN</span>
+          <h2 class="block-title">Empenaje y autoprotección</h2>
+          <p class="block-subtitle">Las formas exteriores de la maqueta no identifican todos los sistemas</p>
+        </div>
+        <p class="block-body">Airbus publica capacidad para hasta 116 paracaidistas y describe un sistema de ayudas defensivas. Los sensores concretos y sus ubicaciones no se infieren únicamente a partir de esta malla.</p>
+        <div class="spec-grid">
+          <div class="spec-cell"><span class="spec-label">Paracaidistas</span><span class="spec-value">Hasta 116</span></div>
+          <div class="spec-cell"><span class="spec-label">Carga aerolanzable</span><span class="spec-value">Hasta 25 t</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="scroll-section align-right" data-step="5">
+      <div class="tactical-title-block">
+        <span class="card-corner-accent">STA // 06</span>
+        <div class="key-line-header">
+          <span class="step-kicker">06 // RECONSTRUCCIÓN CONCEPTUAL</span>
+          <h2 class="block-title">Despiece parcial del STL</h2>
+          <p class="block-subtitle">Las cuatro hélices son separables; la estructura restante no</p>
+        </div>
+        <p class="block-body">Las cuatro hélices se extraen de la malla original para animarlas. El fuselaje y el resto siguen unidos; cuadernas, revestimientos interiores y uniones no están incluidos y cualquier reconstrucción se marcará como aproximada.</p>
+        <div class="spec-grid">
+          <div class="spec-cell"><span class="spec-label">Piezas aisladas del STL</span><span class="spec-value">4 hélices</span></div>
+          <div class="spec-cell"><span class="spec-label">Interiores recuperables</span><span class="spec-value">No incluidos</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="scroll-section" data-step="6">
+      <div class="tactical-title-block">
+        <span class="card-corner-accent">STA // 07</span>
+        <div class="key-line-header">
+          <span class="step-kicker">07 // APERTURA DE RAMPA TRASERA</span>
+          <h2 class="block-title">Rampa y bodega de carga</h2>
+          <p class="block-subtitle">Capacidad y volumen publicados por Airbus</p>
+        </div>
+        <p class="block-body">La bodega admite cargas sobredimensionadas. Airbus publica una sección de 4 × 4 m y un volumen de 340 m³; la geometría interior de esta maqueta sigue siendo orientativa.</p>
+        <div class="spec-grid">
+          <div class="spec-cell"><span class="spec-label">Sección de carga</span><span class="spec-value">4 × 4 m</span></div>
+          <div class="spec-cell"><span class="spec-label">Volumen bodega</span><span class="spec-value">340 m³</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="scroll-section align-right" data-step="7">
+      <div class="tactical-title-block">
+        <span class="card-corner-accent">STA // 08</span>
+        <div class="key-line-header">
+          <span class="step-kicker">08 // CAPACIDAD DE TRANSPORTE</span>
+          <h2 class="block-title">Configuración flexible de carga</h2>
+          <p class="block-subtitle">El interior no está modelado en el STL</p>
+        </div>
+        <p class="block-body">Airbus describe configuraciones con tropas, palés o vehículos y hasta nueve palés en determinadas configuraciones. Una futura bodega 3D sería una reconstrucción visual, no una extracción del archivo recibido.</p>
+        <div class="spec-grid">
+          <div class="spec-cell"><span class="spec-label">Paracaidistas</span><span class="spec-value">Hasta 116</span></div>
+          <div class="spec-cell"><span class="spec-label">Carga aerolanzable</span><span class="spec-value">Hasta 25 t</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="scroll-section" data-step="8">
+      <div class="tactical-title-block">
+        <span class="card-corner-accent">STA // 09</span>
+        <div class="key-line-header">
+          <span class="step-kicker">09 // MAMPARO DELANTERO</span>
+          <h2 class="block-title">Cabina y sistemas internos</h2>
+          <p class="block-subtitle">Pendientes de reconstrucción con referencias verificables</p>
+        </div>
+        <p class="block-body">El STL no aporta mamparas, bastidores de aviónica ni una cabina interior. No se asignan arquitectura, materiales ni dimensiones a esas piezas sin una fuente pública que las respalde.</p>
+        <div class="spec-grid">
+          <div class="spec-cell"><span class="spec-label">Interiores en el STL</span><span class="spec-value">No incluidos</span></div>
+          <div class="spec-cell"><span class="spec-label">Estado</span><span class="spec-value">No reconstruidos</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="scroll-section align-right" data-step="9">
+      <div class="tactical-title-block">
+        <span class="card-corner-accent">RECORRIDO // 10</span>
+        <div class="key-line-header">
+          <span class="step-kicker">10 // RECORRIDO EXTERIOR COMPLETADO</span>
+          <h2 class="block-title">Malla STL lista para inspección</h2>
+          <p class="block-subtitle">Explore la malla, visualice un flujo orientativo o exporte esquemas</p>
+        </div>
+        <p class="block-body">El Inspector muestra la malla STL original con sus cuatro hélices aisladas y animadas. La apertura de rampa y tren sigue disponible solo en el modelo paramétrico conceptual.</p>
+        <div style="margin-top: 12px; display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="tactical-btn-primary" onclick="switchMode('inspector')">Abrir Inspector 3D</button>
+          <button class="sys-pill-btn" onclick="scrollToTopSmooth()">Volver al inicio</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Panel compacto del recorrido visual -->
+  <div class="cockpit-pfd-unit" id="scroll-hud">
+    <div class="pfd-bezel-top">
+      <span>RECORRIDO 3D</span>
+      <span id="pfd-ap-status">VISTA GUIADA</span>
+    </div>
+
+    <div class="pfd-fma-strip">
+      <span>STL ORIGINAL</span>
+      <span>4 HÉLICES</span>
+      <span id="pfd-seq-pct">RECORRIDO 0%</span>
+    </div>
+
+    <div class="pfd-screen-grid">
+      <div class="pfd-tape">
+        <span>320</span>
+        <div class="pfd-tape-readout" id="pfd-ias">310</div>
+        <span>300</span>
+      </div>
+
+      <div class="pfd-horizon-viewport">
+        <div class="pfd-horizon-ball" id="pfd-horizon-ball"></div>
+        <div class="pfd-pitch-ladder">
+          <div class="pfd-pitch-rung" style="width:20px;"></div>
+          <div class="pfd-pitch-rung" style="width:32px;"></div>
+          <div class="pfd-pitch-rung" style="width:20px;"></div>
+        </div>
+        <div class="pfd-aircraft-symbol">
+          <svg width="72" height="18" viewBox="0 0 96 24" fill="none">
+            <path d="M12 12H36L42 18M84 12H60L54 18" stroke="#eab308" stroke-width="2.5" stroke-linecap="round"/>
+            <rect x="45" y="9" width="6" height="6" fill="#eab308"/>
+          </svg>
+        </div>
+      </div>
+
+      <div class="pfd-tape">
+        <span>28100</span>
+        <div class="pfd-tape-readout" id="pfd-alt">28000</div>
+        <span>27900</span>
+      </div>
+    </div>
+
+    <div class="pfd-hdg-bar">
+      <span id="hud-phase-label">01. Vista general del STL</span>
+      <button class="toggle-pill" onclick="toggleAutoScroll()" id="hud-auto-btn">Reproducir</button>
+    </div>
+
+    <div class="pfd-progress">
+      <div class="live-progress-track">
+        <div class="live-progress-bar" id="hud-progress-bar" style="width: 3%;"></div>
+      </div>
+    </div>
+
+    <div class="visually-hidden" aria-hidden="true">
+      <span id="pfd-hdg">285°</span>
+      <span id="pfd-vs">+000</span>
+    </div>
+  </div>
+
+  <!-- MODO 2: INSPECTOR 3D -->
+  <aside class="side-drawer" id="drawer-inspector">
+    <div class="drawer-header">
+      <span class="step-kicker">CONFIGURADOR Y ÁRBOL BOM</span>
+      <h2>Inspector 3D conceptual</h2>
+      <p style="font-size:12px; line-height:1.5; color:rgba(235,242,238,0.75); margin-top:8px;">Cuando se muestra el modelo paramétrico, sus masas, materiales y detalles son aproximaciones; no son datos de Airbus ni documentación de mantenimiento.</p>
+    </div>
+
+    <div class="drawer-scroll-body">
+      <div class="drawer-section">
+        <button class="toggle-pill" id="btn-use-stl-inspector" style="display:none; margin-bottom:12px;" onclick="showOriginalStlInspector()">Volver al STL original</button>
+        <div class="control-row">
+          <div class="control-label-row">
+            <span>Despiece radial en suspensión</span>
+            <strong id="explode-val" style="color:var(--accent-hud);">0 %</strong>
+          </div>
+          <input type="range" id="explode-slider" min="0" max="100" value="0" oninput="setManualExplode(this.value)" />
+        </div>
+
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button class="toggle-pill mounted" onclick="toggleAllParts(true)">Ensamblar todo</button>
+          <button class="toggle-pill" onclick="setManualExplode(75)">Explosionar 75 %</button>
+          <button class="toggle-pill" onclick="resetCamera()">Centrar vista</button>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="drawer-section-title">Sistemas cinemáticos y kits de misión</div>
+        <div class="bom-list">
+          <div class="bom-item" onclick="toggleLandingGear()">
+            <div class="bom-item-info">
+              <span class="bom-item-name">Tren de aterrizaje (12 ruedas)</span>
+              <span class="bom-item-code">ATA 32-00 // Actuación hidráulica</span>
+            </div>
+            <span class="toggle-pill" id="badge-landingGear">Recogido</span>
+          </div>
+          <div class="bom-item" onclick="toggleRearRamp()">
+            <div class="bom-item-info">
+              <span class="bom-item-name">Rampa trasera hidráulica de carga</span>
+              <span class="bom-item-code">ATA 52-30 // Compuerta posterior</span>
+            </div>
+            <span class="toggle-pill" id="badge-rearRamp">Cerrada</span>
+          </div>
+          <div class="bom-item" onclick="togglePart('aarProbe')">
+            <div class="bom-item-info">
+              <span class="bom-item-name">Sonda reabastecimiento aéreo (AAR)</span>
+              <span class="bom-item-code">ATA 28-40 // Receptor en vuelo</span>
+            </div>
+            <span class="toggle-pill mounted" id="badge-aarProbe">Instalada</span>
+          </div>
+          <div class="bom-item" onclick="togglePart('armorKit')">
+            <div class="bom-item-info">
+              <span class="bom-item-name">Blindaje balístico de cabina B4C</span>
+              <span class="bom-item-code">ATA 25-10 // Placas cerámicas</span>
+            </div>
+            <span class="toggle-pill" id="badge-armorKit">Desmontado</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="drawer-section-title">Subconjuntos primarios</div>
+        <input type="text" class="search-bom-input" placeholder="Filtrar pieza o código ATA..." oninput="filterBomList(this.value)" />
+        <div class="bom-list" id="bom-container"></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Ficha técnica derecha en Inspector -->
+  <aside class="side-drawer right" id="drawer-part-detail">
+    <div class="drawer-header">
+      <span class="step-kicker" id="detail-ata">ATA 57 // ALA ALTA</span>
+      <h2 id="detail-title">Seleccione una pieza en el modelo</h2>
+    </div>
+    <div class="drawer-scroll-body">
+      <div class="drawer-section">
+        <p style="font-size:13px; line-height:1.6; color:rgba(235,242,238,0.82); margin-bottom:14px;" id="detail-desc">
+          Haga clic sobre cualquier elemento del avión en el visor 3D o en la lista izquierda para desmontarlo e inspeccionar su ficha técnica.
+        </p>
+        <table class="dark-spec-table">
+          <tbody>
+            <tr><th>Referencia pieza</th><td id="detail-code">—</td></tr>
+            <tr><th>Material principal</th><td id="detail-mat">—</td></tr>
+            <tr><th>Masa unitaria</th><td id="detail-mass">—</td></tr>
+            <tr><th>Estado actual</th><td id="detail-status">—</td></tr>
+          </tbody>
+        </table>
+        <div style="margin-top:18px;">
+          <button class="tactical-btn-primary" style="width:100%; justify-content:center;" onclick="toggleSelectedPart()">
+            Desmontar / Montar subconjunto
+          </button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MODO 3: VISUALIZACIÓN ORIENTATIVA DE FLUJO -->
+  <aside class="side-drawer" id="drawer-cfd">
+    <div class="drawer-header">
+      <span class="step-kicker">VISUALIZACIÓN CONCEPTUAL</span>
+      <h2>Flujo y cargas orientativos</h2>
+      <p style="font-size:12px; line-height:1.5; color:rgba(235,242,238,0.75); margin-top:8px;">Animación ilustrativa: no ejecuta un solver CFD/FEA y sus valores no son resultados de ingeniería.</p>
+    </div>
+
+    <div class="drawer-scroll-body">
+      <div class="drawer-section">
+        <div class="drawer-section-title">Parámetros de envolvente y atmósfera</div>
+
+        <div class="control-row">
+          <div class="control-label-row">
+            <span>Número de Mach</span>
+            <strong id="cfd-mach-val" style="color:var(--accent-hud);">0,72 M</strong>
+          </div>
+          <input type="range" id="cfd-mach" min="25" max="78" value="72" oninput="updateCFD()" />
+        </div>
+
+        <div class="control-row">
+          <div class="control-label-row">
+            <span>Ángulo de ataque (AoA)</span>
+            <strong id="cfd-aoa-val" style="color:var(--accent-hud);">3,5 °</strong>
+          </div>
+          <input type="range" id="cfd-aoa" min="-2" max="16" value="3.5" step="0.5" oninput="updateCFD()" />
+        </div>
+
+        <div class="control-row">
+          <div class="control-label-row">
+            <span>Viento cruzado lateral (Crosswind)</span>
+            <strong id="cfd-wind-val" style="color:var(--accent-cyan-pfd);">15 kt (90°)</strong>
+          </div>
+          <input type="range" id="cfd-wind" min="0" max="45" value="15" oninput="updateCFD()" />
+        </div>
+
+        <div class="control-row">
+          <div class="control-label-row">
+            <span>Intensidad de ráfagas / turbulencia</span>
+            <strong id="cfd-gust-val" style="color:var(--accent-hud);">Moderada (12 %)</strong>
+          </div>
+          <input type="range" id="cfd-gust" min="0" max="40" value="12" oninput="updateCFD()" />
+        </div>
+
+        <div class="control-row">
+          <div class="control-label-row">
+            <span>Altitud barométrica</span>
+            <strong id="cfd-alt-val" style="color:var(--accent-hud);">8.530 m (FL280)</strong>
+          </div>
+          <input type="range" id="cfd-alt" min="0" max="120" value="85" oninput="updateCFD()" />
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="drawer-section-title">Telemetría aerodinámica y esfuerzos</div>
+        <table class="dark-spec-table">
+          <tbody>
+            <tr><th>Sustentación total (L)</th><td id="res-lift">1.390 kN</td></tr>
+            <tr><th>Resistencia total (D)</th><td id="res-drag">82,4 kN</td></tr>
+            <tr><th>Ángulo de deriva (Sideslip β)</th><td id="res-sideslip">2,1 °</td></tr>
+            <tr><th>Fuerza lateral en deriva (Fy)</th><td id="res-sideforce">46,8 kN</td></tr>
+            <tr><th>Esfuerzo Von Mises encastre</th><td id="res-stress">304 MPa</td></tr>
+          </tbody>
+        </table>
+
+        <div style="margin-top:16px;">
+          <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:6px;">
+            <span>Factor de carga estructural (Nz)</span>
+            <strong id="res-load-factor" style="color:var(--accent-hud);">1,41 g</strong>
+          </div>
+          <div class="live-progress-track">
+            <div class="live-progress-bar" id="cfd-stress-bar" style="width: 54%;"></div>
+          </div>
+          <p style="font-size:12px; color:rgba(235,242,238,0.75); margin-top:8px; line-height:1.5;" id="cfd-status-msg">
+            Flujo laminar adherido. Compensación automática de guiñada activa.
+          </p>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MODO 4: ESQUEMAS 2D ORIENTATIVOS -->
+  <section class="full-workspace" id="view-planos">
+    <div class="workspace-container">
+      <div class="workspace-banner">
+        <div>
+          <span class="step-kicker">ESQUEMAS DE LA MAQUETA // 2D</span>
+          <h2 style="font-size:22px; font-weight:700; margin-top:4px;">Vistas ilustrativas del modelo</h2>
+          <p style="font-size:13px; color:rgba(235,242,238,0.8); margin-top:4px;">Esquemas web no oficiales, sin tolerancias ni validez para fabricación o mantenimiento.</p>
+        </div>
+        <button class="tactical-btn-primary" onclick="exportCADSvg()">Exportar esquema SVG</button>
+      </div>
+
+      <div class="sub-tabs-bar">
+        <button class="tab-btn active" onclick="selectCadView('threeview', this)">Disposición general 3 vistas</button>
+        <button class="tab-btn" onclick="selectCadView('cargo', this)">Sección de bodega y rampa</button>
+        <button class="tab-btn" onclick="selectCadView('propulsion', this)">Grupo motopropulsor TP400-D6</button>
+      </div>
+
+      <div class="cad-card">
+        <div class="cad-canvas-frame" id="cad-svg-container"></div>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Referencia</th>
+              <th>Denominación</th>
+              <th>Escala</th>
+              <th>Precisión</th>
+              <th>Estado</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Esquema web</strong></td>
+              <td>Vistas ilustrativas de la maqueta</td>
+              <td>No aplica</td>
+              <td>Orientativa</td>
+              <td>No oficial</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- MODO 5: SECUENCIA CONCEPTUAL DE ENSAMBLAJE -->
+  <section class="full-workspace" id="view-montaje">
+    <div class="workspace-container">
+      <div class="workspace-banner">
+        <div>
+          <span class="step-kicker">SECUENCIA VISUAL // MAQUETA 3D</span>
+          <h2 style="font-size:22px; font-weight:700; margin-top:4px;">Reconstrucción conceptual por fases</h2>
+          <p style="font-size:13px; color:rgba(235,242,238,0.8); margin-top:4px;">Secuencia ilustrativa para explorar el modelo; no es una guía técnica ni un procedimiento de mantenimiento.</p>
+        </div>
+        <button class="tactical-btn-primary" onclick="previewAssemblyIn3D()">Reproducir secuencia automática en 3D</button>
+      </div>
+
+      <div class="assembly-stepper-card">
+        <div>
+          <div style="display:flex; align-items:center; gap:12px; margin-bottom:8px;">
+            <span class="step-kicker" style="margin:0;" id="step-wizard-badge">FASE 1 DE 5</span>
+            <span style="font-size:11.5px; color:rgba(235,242,238,0.65);" id="step-wizard-note">Sin especificaciones de fabricación</span>
+          </div>
+          <h3 style="font-size:19px; font-weight:700; margin-bottom:6px;" id="step-wizard-title">Vista exterior de la maqueta</h3>
+          <p style="font-size:13.5px; color:rgba(235,242,238,0.84); line-height:1.55; margin-bottom:14px;" id="step-wizard-desc">
+            Secuencia ilustrativa para explorar una reconstrucción visual. No representa un proceso de fabricación real.
+          </p>
+          <div class="live-progress-track" style="max-width:480px;">
+            <div class="live-progress-bar" id="step-wizard-bar" style="width: 20%;"></div>
+          </div>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:10px; min-width:210px;">
+          <div style="display:flex; gap:8px;">
+            <button class="tactical-btn-primary" id="btn-step-prev" onclick="changeAssemblyWizardStep(-1)" style="flex:1; justify-content:center;" disabled>
+              ← Anterior
+            </button>
+            <button class="tactical-btn-primary" id="btn-step-next" onclick="changeAssemblyWizardStep(1)" style="flex:1; justify-content:center;">
+              Siguiente →
+            </button>
+          </div>
+          <button class="sys-pill-btn" style="justify-content:center;" onclick="jumpToAssemblyStep(currentAssemblyStep)">
+            Inspeccionar esta fase en 3D
+          </button>
+        </div>
+      </div>
+
+      <div class="cad-card">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Fase</th>
+              <th>Operación de ensamblaje</th>
+              <th>Subconjuntos involucrados</th>
+              <th>Alcance del detalle</th>
+              <th>Inspección</th>
+            </tr>
+          </thead>
+          <tbody id="assembly-table-body">
+            <tr data-step-row="1" class="active-step-row">
+              <td><strong>1/5</strong></td>
+              <td>Representación conceptual del fuselaje</td>
+              <td>Interior reconstruido, no incluido en el STL</td>
+              <td>Sin especificaciones de fabricación</td>
+              <td><button class="toggle-pill mounted" style="background:#151c19;" onclick="setAssemblyWizardStep(1, true)">Ver fase 1 en 3D</button></td>
+            </tr>
+            <tr data-step-row="2">
+              <td><strong>2/5</strong></td>
+              <td>Representación conceptual del ala</td>
+              <td>Geometría interna aproximada</td>
+              <td>Sin especificaciones de fabricación</td>
+              <td><button class="toggle-pill mounted" style="background:#151c19;" onclick="setAssemblyWizardStep(2, true)">Ver fase 2 en 3D</button></td>
+            </tr>
+            <tr data-step-row="3">
+              <td><strong>3/5</strong></td>
+              <td>Representación conceptual del empenaje</td>
+              <td>Sistemas internos no identificados</td>
+              <td>Sin especificaciones de fabricación</td>
+              <td><button class="toggle-pill mounted" style="background:#151c19;" onclick="setAssemblyWizardStep(3, true)">Ver fase 3 en 3D</button></td>
+            </tr>
+            <tr data-step-row="4">
+              <td><strong>4/5</strong></td>
+              <td>Representación conceptual de cabina y tren</td>
+              <td>Detalle interior aproximado</td>
+              <td>Sin especificaciones de fabricación</td>
+              <td><button class="toggle-pill mounted" style="background:#151c19;" onclick="setAssemblyWizardStep(4, true)">Ver fase 4 en 3D</button></td>
+            </tr>
+            <tr data-step-row="5">
+              <td><strong>5/5</strong></td>
+              <td>Representación conceptual de la planta motriz</td>
+              <td>Cuatro hélices aisladas directamente del STL</td>
+              <td>Sin especificaciones de fabricación</td>
+              <td><button class="toggle-pill mounted" style="background:#151c19;" onclick="setAssemblyWizardStep(5, true)">Ver fase 5 en 3D</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <div class="editorial-footer-seal">
+    MAQUETA A400M ATLAS // VISUALIZADOR INTERACTIVO
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. ESCENA 3D Y FONDO ATMOSFÉRICO NEUTRO
+    // =========================================================================
+    const container = document.getElementById('viewport-3d');
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x929d9d, 0.0028);
+
+    const camera = new THREE.PerspectiveCamera(39, window.innerWidth / window.innerHeight, 0.1, 850);
+    camera.position.set(28, 8, 30);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = false;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    container.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.maxDistance = 95;
+    controls.minDistance = 2;
+    controls.enabled = false;
+
+    const skyGeo = new THREE.SphereGeometry(400, 48, 32);
+    const skyCanvas = document.createElement('canvas');
+    skyCanvas.width = 16;
+    skyCanvas.height = 256;
+    const skyCtx = skyCanvas.getContext('2d');
+    const skyGrad = skyCtx.createLinearGradient(0, 0, 0, 256);
+    skyGrad.addColorStop(0.0, '#35434a');
+    skyGrad.addColorStop(0.38, '#536168');
+    skyGrad.addColorStop(0.52, '#9aa5a4');
+    skyGrad.addColorStop(0.61, '#c6c7bf');
+    skyGrad.addColorStop(1.0, '#758086');
+    skyCtx.fillStyle = skyGrad;
+    skyCtx.fillRect(0, 0, 16, 256);
+    const skyTex = new THREE.CanvasTexture(skyCanvas);
+    scene.add(new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false })));
+
+    scene.add(new THREE.HemisphereLight(0xe4e9e6, 0x4c575c, 0.95));
+
+    const sunLight = new THREE.DirectionalLight(0xf6f5ee, 1.4);
+    sunLight.position.set(45, 65, 35);
+    sunLight.castShadow = false;
+    sunLight.shadow.mapSize.width = 2048;
+    sunLight.shadow.mapSize.height = 2048;
+    scene.add(sunLight);
+
+    const bounceLight = new THREE.DirectionalLight(0xb9c2c0, 0.38);
+    bounceLight.position.set(-30, -20, -25);
+    scene.add(bounceLight);
+
+    const cargoInteriorLight = new THREE.PointLight(0x22c55e, 1.4, 24);
+    cargoInteriorLight.position.set(0, 1.4, 0);
+    scene.add(cargoInteriorLight);
+
+    const cockpitInteriorLight = new THREE.PointLight(0x38bdf8, 1.2, 6);
+    cockpitInteriorLight.position.set(0, 1.5, 10.2);
+    scene.add(cockpitInteriorLight);
+
+    // =========================================================================
+    // 2. TEXTURAS DE ALTA DEFINICIÓN (2048x2048) CON RELIEVE DE REMACHES
+    // =========================================================================
+    function createHighResAirframeMaps() {
+      const size = 2048;
+      const colorCanvas = document.createElement('canvas');
+      colorCanvas.width = size;
+      colorCanvas.height = size;
+      const ctx = colorCanvas.getContext('2d');
+
+      const bumpCanvas = document.createElement('canvas');
+      bumpCanvas.width = size;
+      bumpCanvas.height = size;
+      const bCtx = bumpCanvas.getContext('2d');
+
+      ctx.fillStyle = '#5f6870';
+      ctx.fillRect(0, 0, size, size);
+
+      bCtx.fillStyle = '#808080';
+      bCtx.fillRect(0, 0, size, size);
+
+      const step = 128;
+      ctx.strokeStyle = 'rgba(26, 31, 36, 0.42)';
+      ctx.lineWidth = 2;
+      bCtx.strokeStyle = '#383838';
+      bCtx.lineWidth = 3;
+
+      for (let x = 0; x <= size; x += step) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, size);
+        ctx.stroke();
+
+        bCtx.beginPath();
+        bCtx.moveTo(x, 0);
+        bCtx.lineTo(x, size);
+        bCtx.stroke();
+      }
+      for (let y = 0; y <= size; y += step) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(size, y);
+        ctx.stroke();
+
+        bCtx.beginPath();
+        bCtx.moveTo(0, y);
+        bCtx.lineTo(size, y);
+        bCtx.stroke();
+      }
+
+      for (let x = 0; x < size; x += step) {
+        for (let y = 0; y < size; y += step) {
+          const shade = ((x + y) / step) % 2 === 0 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.025)';
+          ctx.fillStyle = shade;
+          ctx.fillRect(x + 2, y + 2, step - 4, step - 4);
+
+          for (let r = 10; r < step - 6; r += 12) {
+            [y + 8, y + step - 8].forEach(ry => {
+              ctx.fillStyle = 'rgba(30, 35, 40, 0.45)';
+              ctx.beginPath();
+              ctx.arc(x + r, ry, 1.8, 0, Math.PI * 2);
+              ctx.fill();
+
+              bCtx.fillStyle = '#dcdcdc';
+              bCtx.beginPath();
+              bCtx.arc(x + r, ry, 2.2, 0, Math.PI * 2);
+              bCtx.fill();
+            });
+
+            [x + 8, x + step - 8].forEach(rx => {
+              ctx.fillStyle = 'rgba(30, 35, 40, 0.45)';
+              ctx.beginPath();
+              ctx.arc(rx, y + r, 1.8, 0, Math.PI * 2);
+              ctx.fill();
+
+              bCtx.fillStyle = '#dcdcdc';
+              bCtx.beginPath();
+              bCtx.arc(rx, y + r, 2.2, 0, Math.PI * 2);
+              bCtx.fill();
+            });
+          }
+        }
+      }
+
+      ctx.fillStyle = 'rgba(225, 232, 238, 0.35)';
+      ctx.font = 'bold 14px Arial';
+      ctx.fillText('NO STEP // RESCUE', 148, 240);
+      ctx.fillText('31-04 // AIRBUS', 660, 496);
+      ctx.fillText('DANGER PROP', 1170, 752);
+
+      const colorMap = new THREE.CanvasTexture(colorCanvas);
+      colorMap.wrapS = THREE.RepeatWrapping;
+      colorMap.wrapT = THREE.RepeatWrapping;
+      colorMap.repeat.set(5, 5);
+
+      const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+      bumpMap.wrapS = THREE.RepeatWrapping;
+      bumpMap.wrapT = THREE.RepeatWrapping;
+      bumpMap.repeat.set(5, 5);
+
+      return { colorMap, bumpMap };
+    }
+
+    const { colorMap: skinTex, bumpMap: skinBump } = createHighResAirframeMaps();
+
+    const matTacticalAirframe = new THREE.MeshStandardMaterial({
+      color: 0x626b73,
+      map: skinTex,
+      bumpMap: skinBump,
+      bumpScale: 0.032,
+      roughness: 0.42,
+      metalness: 0.36
+    });
+
+    const matBellyTactical = new THREE.MeshStandardMaterial({
+      color: 0x768089,
+      map: skinTex,
+      bumpMap: skinBump,
+      bumpScale: 0.025,
+      roughness: 0.44,
+      metalness: 0.3
+    });
+
+    const matDarkRadome = new THREE.MeshStandardMaterial({
+      color: 0x22272c,
+      roughness: 0.68,
+      metalness: 0.16
+    });
+
+    const matFrameAlLi = new THREE.MeshStandardMaterial({
+      color: 0xa6b0b8,
+      roughness: 0.28,
+      metalness: 0.84
+    });
+
+    const matCargoDeck = new THREE.MeshStandardMaterial({
+      color: 0x293138,
+      roughness: 0.55,
+      metalness: 0.55
+    });
+
+    const matRollerHud = new THREE.MeshStandardMaterial({
+      color: 0x22c55e,
+      emissive: 0x14532d,
+      roughness: 0.28,
+      metalness: 0.62
+    });
+
+    const matCockpitGlass = new THREE.MeshPhysicalMaterial({
+      color: 0x0c243c,
+      roughness: 0.06,
+      metalness: 0.12,
+      transmission: 0.65,
+      transparent: true,
+      opacity: 0.82
+    });
+
+    const matCabinWindowGlass = new THREE.MeshPhysicalMaterial({
+      color: 0x0b1f33,
+      roughness: 0.08,
+      metalness: 0.2,
+      reflectivity: 0.9
+    });
+
+    const matPropBlade = new THREE.MeshStandardMaterial({
+      color: 0x1c2126,
+      roughness: 0.3,
+      metalness: 0.45
+    });
+
+    const matPropBlur = new THREE.MeshBasicMaterial({
+      color: 0xdbe4ec,
+      transparent: true,
+      opacity: 0.14,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+
+    const matTire = new THREE.MeshStandardMaterial({
+      color: 0x16181b,
+      roughness: 0.85,
+      metalness: 0.06
+    });
+
+    const matSteelStrut = new THREE.MeshStandardMaterial({
+      color: 0xd6dde4,
+      roughness: 0.16,
+      metalness: 0.92
+    });
+
+    // =========================================================================
+    // 3. GENERADORES PARAMÉTRICOS DE ALTA DENSIDAD + DETALLES CERCANOS
+    // =========================================================================
+    const aircraftRoot = new THREE.Group();
+    aircraftRoot.visible = false;
+    scene.add(aircraftRoot);
+
+    const stlAircraft = new THREE.Group();
+    stlAircraft.visible = false;
+    scene.add(stlAircraft);
+    let stlModelReady = false;
+    let proceduralInspector = false;
+    let stlFuselagePanelMesh = null;
+    let stlApproximateInterior = null;
+    let stlFuselageCutawayActive = false;
+    let stlCutawayCameraState = null;
+
+    const partsRegistry = {};
+    const registeredParts = [];
+    const propellers = [];
+    const stlPropellers = [];
+    const strobeLights = [];
+    const stlPropellerCenters = [
+      { x: -370, y: 382, z: 120, dir: 1 },
+      { x: -200, y: 317, z: 135, dir: -1 },
+      { x: 200, y: 317, z: 135, dir: 1 },
+      { x: 370, y: 382, z: 120, dir: -1 }
+    ];
+    const stlFuselageCutawayRegion = {
+      xMin: 45,
+      xMax: 115,
+      yMin: 360,
+      yMax: 800,
+      zMin: 20,
+      zMax: 160,
+      minNormalX: 0.65
+    };
+
+    function registerPart(key, group, meta) {
+      const part = {
+        key,
+        group,
+        basePos: group.position.clone(),
+        explodeOffset: meta.explodeOffset || new THREE.Vector3(0, 0, 0),
+        floatPhase: Math.random() * Math.PI * 2,
+        mounted: meta.mounted !== undefined ? meta.mounted : true,
+        ...meta
+      };
+      partsRegistry[key] = part;
+      registeredParts.push(part);
+      group.visible = part.mounted;
+      group.traverse(child => {
+        if (child.isMesh) {
+          child.userData.partKey = key;
+          child.castShadow = true;
+          child.receiveShadow = true;
+        }
+      });
+      aircraftRoot.add(group);
+    }
+
+    function createHighDensityWing(rootChord, tipChord, span, sweepBack, anhedralDrop) {
+      const shape = new THREE.Shape();
+      shape.moveTo(0, 0);
+      shape.bezierCurveTo(0.14, 0.145, 0.45, 0.155, 1.0, 0.008);
+      shape.lineTo(1.0, -0.008);
+      shape.bezierCurveTo(0.48, -0.085, 0.14, -0.095, 0, 0);
+
+      const geo = new THREE.ExtrudeGeometry(shape, {
+        steps: 48,
+        depth: span,
+        bevelEnabled: true,
+        bevelThickness: 0.04,
+        bevelSize: 0.03,
+        bevelSegments: 4
+      });
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const z = pos.getZ(i);
+        const t = Math.max(0, Math.min(1, z / span));
+        const chord = rootChord * (1 - t) + tipChord * t;
+        const thickness = chord * 1.12;
+        const washout = -0.04 * t;
+        const rawX = (x - 0.35) * chord;
+        const rawY = y * thickness;
+        const rotX = rawX * Math.cos(washout) - rawY * Math.sin(washout);
+        const rotY = rawX * Math.sin(washout) + rawY * Math.cos(washout);
+
+        const localZ = -(rotX + t * sweepBack);
+        const localY = rotY - t * anhedralDrop;
+        pos.setXYZ(i, z, localY, localZ);
+      }
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    function createSculptedFuselageSection(zStart, zEnd, zSteps, thetaStart, thetaLength, radialSegs) {
+      const geo = new THREE.BufferGeometry();
+      const vertices = [];
+      const uvs = [];
+      const indices = [];
+
+      function getStationProfile(z) {
+        let rX = 2.32;
+        let rY = 2.36;
+        let yCenter = 0.32;
+
+        if (z > 7.8) {
+          const t = (z - 7.8) / 6.0;
+          const profile = Math.sqrt(Math.max(0.0001, 1 - Math.pow(t, 1.85)));
+          rX = 2.32 * profile;
+          rY = 2.36 * profile;
+          yCenter = 0.32 - 0.28 * Math.pow(t, 1.6);
+        } else if (z < -8.5) {
+          const t = (-8.5 - z) / 7.0;
+          const profile = Math.max(0.18, 1 - Math.pow(t, 1.35) * 0.82);
+          rX = 2.32 * profile;
+          rY = 2.36 * profile;
+          yCenter = 0.32 + Math.pow(t, 1.25) * 1.15;
+        }
+        return { rX, rY, yCenter };
+      }
+
+      for (let iz = 0; iz <= zSteps; iz++) {
+        const vz = iz / zSteps;
+        const z = zStart + (zEnd - zStart) * vz;
+        const { rX, rY, yCenter } = getStationProfile(z);
+
+        for (let ir = 0; ir <= radialSegs; ir++) {
+          const ur = ir / radialSegs;
+          const theta = thetaStart + thetaLength * ur;
+          const x = Math.sin(theta) * rX;
+          const y = yCenter + Math.cos(theta) * rY;
+          vertices.push(x, y, z);
+          uvs.push(ur, vz);
+        }
+      }
+
+      const row = radialSegs + 1;
+      for (let iz = 0; iz < zSteps; iz++) {
+        for (let ir = 0; ir < radialSegs; ir++) {
+          const a = iz * row + ir;
+          const b = (iz + 1) * row + ir;
+          const c = (iz + 1) * row + (ir + 1);
+          const d = iz * row + (ir + 1);
+          indices.push(a, b, d);
+          indices.push(b, c, d);
+        }
+      }
+
+      geo.setIndex(indices);
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    // --- A. ESTRUCTURA INTERNA ---
+    const internalSkeleton = new THREE.Group();
+    const cargoFloor = new THREE.Mesh(new THREE.BoxGeometry(3.55, 0.24, 16.8), matCargoDeck);
+    cargoFloor.position.set(0, -1.32, -0.5);
+    internalSkeleton.add(cargoFloor);
+
+    [-1.12, -0.38, 0.38, 1.12].forEach(rx => {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 16.4), matRollerHud);
+      rail.position.set(rx, -1.17, -0.5);
+      internalSkeleton.add(rail);
+    });
+
+    for (let i = 0; i < 18; i++) {
+      const zPos = -8.4 + i * 0.94;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(2.14, 0.08, 16, 64), matFrameAlLi);
+      ring.position.set(0, 0.32, zPos);
+      internalSkeleton.add(ring);
+    }
+
+    [-1.82, 0, 1.82].forEach((lx, idx) => {
+      const ly = idx === 1 ? 2.42 : 1.44;
+      const stringer = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 16.6), matFrameAlLi);
+      stringer.position.set(lx, ly, -0.5);
+      internalSkeleton.add(stringer);
+    });
+
+    const forwardBulkhead = new THREE.Mesh(new THREE.CylinderGeometry(2.12, 2.12, 0.16, 48), matFrameAlLi);
+    forwardBulkhead.rotation.x = Math.PI / 2;
+    forwardBulkhead.position.set(0, 0.32, 7.8);
+    internalSkeleton.add(forwardBulkhead);
+
+    const bulkheadDoor = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.75, 0.2), matCargoDeck);
+    bulkheadDoor.position.set(0, -0.25, 7.82);
+    internalSkeleton.add(bulkheadDoor);
+
+    registerPart('internalSkeleton', internalSkeleton, {
+      name: 'Célula primaria y cuadernas Al-Li',
+      ata: 'ATA 53-10 // ESTRUCTURA PRIMARIA',
+      code: 'A400M-STR-5310',
+      material: 'Aleación Aluminio-Litio 2099',
+      mass: '14.200 kg',
+      desc: 'Anillos estructurales presurizados de aluminio-litio, mamparo delantero con escotilla de acceso y cuatro líneas de rodillos hidráulicos.',
+      explodeOffset: new THREE.Vector3(0, 0, 0)
+    });
+
+    // --- B. REVESTIMIENTO EXTERIOR ---
+    const fuselageShell = new THREE.Group();
+
+    const rightShellGeo = createSculptedFuselageSection(-8.6, 7.9, 48, Math.PI * 0.08, Math.PI * 0.84, 48);
+    fuselageShell.add(new THREE.Mesh(rightShellGeo, matTacticalAirframe));
+
+    const leftShellGeo = createSculptedFuselageSection(-8.6, 7.9, 48, Math.PI * 1.08, Math.PI * 0.84, 48);
+    fuselageShell.add(new THREE.Mesh(leftShellGeo, matTacticalAirframe));
+
+    const bellyGeo = createSculptedFuselageSection(-8.6, 7.9, 48, Math.PI * 0.88, Math.PI * 0.24, 32);
+    fuselageShell.add(new THREE.Mesh(bellyGeo, matBellyTactical));
+
+    const windowZCoords = [5.8, 4.4, 2.2, -1.8, -3.4, -5.0];
+    [-1, 1].forEach(side => {
+      windowZCoords.forEach(wz => {
+        const winGroup = new THREE.Group();
+        const frameRing = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.035, 12, 24), matFrameAlLi);
+        frameRing.rotation.y = Math.PI / 2;
+        winGroup.add(frameRing);
+
+        const glassDisc = new THREE.Mesh(new THREE.CircleGeometry(0.19, 24), matCabinWindowGlass);
+        glassDisc.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+        glassDisc.position.x = side * 0.01;
+        winGroup.add(glassDisc);
+
+        winGroup.position.set(side * 2.31, 0.72, wz);
+        fuselageShell.add(winGroup);
+      });
+
+      const paraDoor = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.75, 0.98), matBellyTactical);
+      paraDoor.position.set(side * 2.29, 0.15, -6.9);
+      fuselageShell.add(paraDoor);
+
+      const doorWindow = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.34, 0.24), matCabinWindowGlass);
+      doorWindow.position.set(side * 2.29, 0.58, -6.9);
+      fuselageShell.add(doorWindow);
+
+      const sponsonPoints = [
+        new THREE.Vector2(0.0, -5.4),
+        new THREE.Vector2(0.42, -4.8),
+        new THREE.Vector2(0.74, -3.6),
+        new THREE.Vector2(0.86, -2.0),
+        new THREE.Vector2(0.86, 2.2),
+        new THREE.Vector2(0.72, 3.6),
+        new THREE.Vector2(0.38, 4.7),
+        new THREE.Vector2(0.0, 5.2)
+      ];
+      const sponsonGeo = new THREE.LatheGeometry(sponsonPoints, 48);
+      sponsonGeo.rotateX(Math.PI / 2);
+      sponsonGeo.scale(0.82, 1.04, 1.0);
+      const sponsonMesh = new THREE.Mesh(sponsonGeo, matTacticalAirframe);
+      sponsonMesh.position.set(side * 2.16, -1.06, -0.3);
+      fuselageShell.add(sponsonMesh);
+
+      const chaffPod = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.36, 0.65), matDarkRadome);
+      chaffPod.position.set(side * 2.48, -0.95, -4.1);
+      fuselageShell.add(chaffPod);
+
+      const roundel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.56, 0.56, 0.04, 48),
+        new THREE.MeshBasicMaterial({ color: 0x363d44 })
+      );
+      roundel.rotation.z = Math.PI / 2;
+      roundel.position.set(side * 2.33, 0.5, 3.3);
+      fuselageShell.add(roundel);
+    });
+
+    [5.6, -4.8].forEach(az => {
+      const bladeAnt = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.42, 0.55), matFrameAlLi);
+      bladeAnt.rotation.x = -0.35;
+      bladeAnt.position.set(0, 2.82, az);
+      fuselageShell.add(bladeAnt);
+    });
+
+    const satcomDome = new THREE.Mesh(new THREE.SphereGeometry(0.45, 24, 16), matTacticalAirframe);
+    satcomDome.scale.set(0.85, 0.55, 1.65);
+    satcomDome.position.set(0, 2.72, -3.2);
+    fuselageShell.add(satcomDome);
+
+    const topBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 12), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+    topBeacon.position.set(0, 2.75, 4.2);
+    fuselageShell.add(topBeacon);
+    strobeLights.push(topBeacon);
+
+    const bellyBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 12), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+    bellyBeacon.position.set(0, -2.08, -1.5);
+    fuselageShell.add(bellyBeacon);
+    strobeLights.push(bellyBeacon);
+
+    registerPart('fuselageShell', fuselageShell, {
+      name: 'Revestimiento remachado, ventanillas y antenas',
+      ata: 'ATA 53-30 // REVESTIMIENTO',
+      code: 'A400M-SKN-5330',
+      material: 'Paneles Al-Li remachados + CFRP',
+      mass: '6.850 kg',
+      desc: 'Piel presurizada con remachado aeronáutico, ventanillas blindadas con marco metálico, puertas de salto de paracaidistas y antenas SATCOM.',
+      explodeOffset: new THREE.Vector3(0, 3.2, 0)
+    });
+
+    // --- C. CABINA DE VUELO INTERIOR Y MORRO ---
+    const cockpitNose = new THREE.Group();
+    const noseGeo = createSculptedFuselageSection(7.8, 13.75, 48, 0, Math.PI * 2, 64);
+    cockpitNose.add(new THREE.Mesh(noseGeo, matTacticalAirframe));
+
+    const radomeCap = new THREE.Mesh(new THREE.SphereGeometry(0.65, 48, 32), matDarkRadome);
+    radomeCap.scale.set(0.95, 0.92, 1.45);
+    radomeCap.position.set(0, 0.06, 13.45);
+    cockpitNose.add(radomeCap);
+
+    [-1, 1].forEach(side => {
+      const pitotBase = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.25), matFrameAlLi);
+      pitotBase.position.set(side * 1.25, 0.22, 11.8);
+      cockpitNose.add(pitotBase);
+
+      const pitotNeedle = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.025, 0.45, 12), matSteelStrut);
+      pitotNeedle.rotation.x = Math.PI / 2;
+      pitotNeedle.position.set(side * 1.32, 0.22, 12.05);
+      cockpitNose.add(pitotNeedle);
+    });
+
+    const cockpitInterior = new THREE.Group();
+    const pedestal = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.48, 1.15), matDarkRadome);
+    pedestal.position.set(0, 1.15, 10.1);
+    cockpitInterior.add(pedestal);
+
+    [-0.09, -0.03, 0.03, 0.09].forEach(tx => {
+      const throttleLever = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.22, 8), matSteelStrut);
+      throttleLever.rotation.x = 0.35;
+      throttleLever.position.set(tx, 1.46, 10.25);
+      cockpitInterior.add(throttleLever);
+    });
+
+    const dashboard = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.38, 0.48), matDarkRadome);
+    dashboard.position.set(0, 1.38, 10.65);
+    cockpitInterior.add(dashboard);
+
+    [-0.58, -0.35, -0.12, 0.12, 0.35, 0.58].forEach((mx, idx) => {
+      const mfd = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.18, 0.22),
+        new THREE.MeshBasicMaterial({ color: idx % 2 === 0 ? 0x22c55e : 0x38bdf8 })
+      );
+      mfd.rotation.y = Math.PI;
+      mfd.rotation.x = 0.25;
+      mfd.position.set(mx, 1.42, 10.4);
+      cockpitInterior.add(mfd);
+    });
+
+    [-0.52, 0.52].forEach(sx => {
+      const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.72, 0.14), matCargoDeck);
+      seatBack.rotation.x = -0.15;
+      seatBack.position.set(sx, 1.35, 9.45);
+      cockpitInterior.add(seatBack);
+
+      const headrest = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.14), matDarkRadome);
+      headrest.position.set(sx, 1.78, 9.4);
+      cockpitInterior.add(headrest);
+    });
+
+    cockpitNose.add(cockpitInterior);
+
+    const canopyGeo = new THREE.SphereGeometry(1.88, 48, 32, -Math.PI * 0.36, Math.PI * 0.72, Math.PI * 0.22, Math.PI * 0.26);
+    canopyGeo.scale(0.96, 0.92, 1.45);
+    const canopyMesh = new THREE.Mesh(canopyGeo, matCockpitGlass);
+    canopyMesh.position.set(0, 0.62, 9.55);
+    cockpitNose.add(canopyMesh);
+
+    [-0.55, 0, 0.55].forEach(mx => {
+      const mullion = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.45, 16), matTacticalAirframe);
+      mullion.rotation.x = Math.PI / 2 - 0.55;
+      mullion.rotation.z = -mx * 0.35;
+      mullion.position.set(mx, 1.56, 10.65);
+      cockpitNose.add(mullion);
+    });
+
+    [-0.32, 0.32].forEach(wx => {
+      const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, 0.58), matDarkRadome);
+      wiper.rotation.x = -0.58;
+      wiper.rotation.y = wx * 0.4;
+      wiper.position.set(wx, 1.48, 10.95);
+      cockpitNose.add(wiper);
+    });
+
+    [-0.45, 0.45].forEach(hx => {
+      const hud = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.32, 0.22),
+        new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.78, side: THREE.DoubleSide })
+      );
+      hud.position.set(hx, 1.72, 10.35);
+      cockpitNose.add(hud);
+    });
+
+    registerPart('cockpitNose', cockpitNose, {
+      name: 'Cabina de vuelo interior, HUDs y radomo',
+      ata: 'ATA 53-11 // SECCIÓN DELANTERA',
+      code: 'A400M-CPT-110',
+      material: 'Compuesto dieléctrico y cristal blindado',
+      mass: '3.420 kg',
+      desc: 'Cabina digital con 6 pantallas MFD iluminadas, consola de 4 palancas TP400, asientos blindados, doble HUD, limpiaparabrisas y tubos Pitot.',
+      explodeOffset: new THREE.Vector3(0, 0.8, 5.8)
+    });
+
+    // --- D. SONDA DE REABASTECIMIENTO EN VUELO (AAR) ---
+    const aarProbe = new THREE.Group();
+    const probePipe = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.11, 3.8, 24), matSteelStrut);
+    probePipe.rotation.x = Math.PI / 2 - 0.1;
+    probePipe.position.set(0.52, 2.38, 10.8);
+    aarProbe.add(probePipe);
+
+    const probeNozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.06, 0.36, 24), matDarkRadome);
+    probeNozzle.rotation.x = Math.PI / 2 - 0.1;
+    probeNozzle.position.set(0.52, 2.57, 12.75);
+    aarProbe.add(probeNozzle);
+
+    registerPart('aarProbe', aarProbe, {
+      name: 'Sonda de reabastecimiento aéreo (AAR)',
+      ata: 'ATA 28-40 // SISTEMA DE COMBUSTIBLE',
+      code: 'A400M-AAR-284',
+      material: 'Titanio Ti-6Al-4V',
+      mass: '285 kg',
+      desc: 'Sonda desmontable sobre el techo de cabina para operaciones de reabastecimiento en vuelo.',
+      explodeOffset: new THREE.Vector3(0, 3.8, 6.2)
+    });
+
+    // --- E. KIT BLINDAJE BALÍSTICO DE CABINA ---
+    const armorKit = new THREE.Group();
+    [-1.48, 1.48].forEach(ax => {
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.8, 2.4), matDarkRadome);
+      plate.position.set(ax, 1.12, 9.4);
+      armorKit.add(plate);
+    });
+
+    registerPart('armorKit', armorKit, {
+      name: 'Blindaje balístico modular B4C',
+      ata: 'ATA 25-10 // PROTECCIÓN TÁCTICA',
+      code: 'A400M-ARM-251',
+      material: 'Carburo de boro y aramida',
+      mass: '640 kg',
+      mounted: false,
+      desc: 'Paneles balísticos exteriores de cabina contra proyectiles perforantes en zonas de amenaza.',
+      explodeOffset: new THREE.Vector3(0, 2.0, 5.8)
+    });
+
+    // --- F. ALA ALTA SUPERCRÍTICA ---
+    const wingAssembly = new THREE.Group();
+
+    const rootFairingPoints = [
+      new THREE.Vector2(0.0, -3.6),
+      new THREE.Vector2(1.4, -2.9),
+      new THREE.Vector2(2.35, -1.2),
+      new THREE.Vector2(2.35, 1.5),
+      new THREE.Vector2(1.3, 3.1),
+      new THREE.Vector2(0.0, 3.7)
+    ];
+    const rootFairingGeo = new THREE.LatheGeometry(rootFairingPoints, 48);
+    rootFairingGeo.rotateX(Math.PI / 2);
+    rootFairingGeo.scale(1.05, 0.34, 1.0);
+    const rootFairingMesh = new THREE.Mesh(rootFairingGeo, matTacticalAirframe);
+    rootFairingMesh.position.set(0, 2.52, 0.4);
+    wingAssembly.add(rootFairingMesh);
+
+    const rightWingGeo = createHighDensityWing(4.4, 1.82, 18.8, 2.8, 0.65);
+    const rightWing = new THREE.Mesh(rightWingGeo, matTacticalAirframe);
+    rightWing.position.set(2.1, 2.55, 0.8);
+    wingAssembly.add(rightWing);
+
+    const leftWingGeo = createHighDensityWing(4.4, 1.82, 18.8, 2.8, 0.65);
+    leftWingGeo.scale(-1, 1, 1);
+    leftWingGeo.computeVertexNormals();
+    const leftWing = new THREE.Mesh(leftWingGeo, matTacticalAirframe);
+    leftWing.position.set(-2.1, 2.55, 0.8);
+    wingAssembly.add(leftWing);
+
+    [-1, 1].forEach(side => {
+      const wlShape = new THREE.Shape();
+      wlShape.moveTo(0, 0);
+      wlShape.quadraticCurveTo(0.45, 0.08, 1.15, 0.01);
+      wlShape.lineTo(1.15, -0.01);
+      wlShape.quadraticCurveTo(0.45, -0.06, 0, 0);
+      const wlGeo = new THREE.ExtrudeGeometry(wlShape, { steps: 16, depth: 1.65, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 3 });
+      wlGeo.rotateX(-Math.PI / 2);
+      const wlMesh = new THREE.Mesh(wlGeo, matTacticalAirframe);
+      wlMesh.position.set(side * 20.85, 1.92, -1.45);
+      wlMesh.rotation.z = side * -0.26;
+      wingAssembly.add(wlMesh);
+
+      const navLight = new THREE.Mesh(
+        new THREE.SphereGeometry(0.12, 16, 16),
+        new THREE.MeshBasicMaterial({ color: side === -1 ? 0xef4444 : 0x22c55e })
+      );
+      navLight.position.set(side * 21.25, 3.35, -1.85);
+      wingAssembly.add(navLight);
+
+      [5.5, 9.8, 14.2].forEach(fx => {
+        const dropPoints = [
+          new THREE.Vector2(0.0, -0.95),
+          new THREE.Vector2(0.11, -0.35),
+          new THREE.Vector2(0.16, 0.25),
+          new THREE.Vector2(0.08, 0.65),
+          new THREE.Vector2(0.0, 0.8)
+        ];
+        const dropGeo = new THREE.LatheGeometry(dropPoints, 24);
+        dropGeo.rotateX(Math.PI / 2);
+        const flapFairing = new THREE.Mesh(dropGeo, matBellyTactical);
+        flapFairing.position.set(side * fx, 2.15 - (fx / 18.8) * 0.55, -1.2 - (fx / 18.8) * 1.4);
+        wingAssembly.add(flapFairing);
+      });
+    });
+
+    registerPart('wingAssembly', wingAssembly, {
+      name: 'Ala alta supercrítica en CFRP',
+      ata: 'ATA 57-00 // PLANOS SUSTENTADORES',
+      code: 'A400M-WNG-570',
+      material: 'Fibra de carbono monolítica (CFRP)',
+      mass: '11.450 kg',
+      desc: 'Ala alta de 42,4 m con perfil supercrítico NACA, torsión aerodinámica, anhedro táctico negativo y winglets.',
+      explodeOffset: new THREE.Vector3(0, 5.0, 0)
+    });
+
+    // --- G. CUATRO MOTORES EUROPROP TP400-D6 ---
+    const propulsionGroup = new THREE.Group();
+    const engineCoords = [
+      { x: -11.4, y: 2.12, z: 0.65, dir: 1 },
+      { x: -5.9,  y: 2.32, z: 1.45, dir: -1 },
+      { x: 5.9,   y: 2.32, z: 1.45, dir: 1 },
+      { x: 11.4,  y: 2.12, z: 0.65, dir: -1 }
+    ];
+
+    engineCoords.forEach(eng => {
+      const nacelle = new THREE.Group();
+      nacelle.position.set(eng.x, eng.y, eng.z);
+
+      const cowlPoints = [
+        new THREE.Vector2(0.0, -2.35),
+        new THREE.Vector2(0.38, -1.95),
+        new THREE.Vector2(0.68, -0.9),
+        new THREE.Vector2(0.78, 0.2),
+        new THREE.Vector2(0.76, 1.35),
+        new THREE.Vector2(0.54, 2.08)
+      ];
+      const cowlGeo = new THREE.LatheGeometry(cowlPoints, 48);
+      cowlGeo.rotateX(Math.PI / 2);
+      cowlGeo.scale(0.92, 1.12, 1.0);
+      nacelle.add(new THREE.Mesh(cowlGeo, matTacticalAirframe));
+
+      const intakePoints = [
+        new THREE.Vector2(0.0, -0.9),
+        new THREE.Vector2(0.32, -0.4),
+        new THREE.Vector2(0.38, 0.5),
+        new THREE.Vector2(0.34, 0.85)
+      ];
+      const intakeGeo = new THREE.LatheGeometry(intakePoints, 32);
+      intakeGeo.rotateX(Math.PI / 2);
+      intakeGeo.scale(1.15, 0.72, 1.0);
+      const chinIntake = new THREE.Mesh(intakeGeo, matDarkRadome);
+      chinIntake.position.set(0, -0.58, 1.25);
+      nacelle.add(chinIntake);
+
+      const exhaustPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.85, 24), matSteelStrut);
+      exhaustPipe.rotation.x = Math.PI / 2 - 0.25;
+      exhaustPipe.position.set(0, 0.56, -1.55);
+      nacelle.add(exhaustPipe);
+
+      const propHub = new THREE.Group();
+      propHub.position.set(0, 0, 2.15);
+
+      const spinnerPoints = [
+        new THREE.Vector2(0.46, 0.0),
+        new THREE.Vector2(0.42, 0.35),
+        new THREE.Vector2(0.28, 0.78),
+        new THREE.Vector2(0.08, 1.12),
+        new THREE.Vector2(0.0, 1.22)
+      ];
+      const spinnerGeo = new THREE.LatheGeometry(spinnerPoints, 36);
+      spinnerGeo.rotateX(Math.PI / 2);
+      propHub.add(new THREE.Mesh(spinnerGeo, matDarkRadome));
+
+      const bladeShape = new THREE.Shape();
+      bladeShape.moveTo(0, 0.35);
+      bladeShape.quadraticCurveTo(0.25, 1.25, 0.14, 2.55);
+      bladeShape.lineTo(-0.08, 2.55);
+      bladeShape.quadraticCurveTo(-0.16, 1.25, 0, 0.35);
+      const bladeGeo = new THREE.ExtrudeGeometry(bladeShape, { steps: 8, depth: 0.03, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 2 });
+
+      for (let b = 0; b < 8; b++) {
+        const angle = (b / 8) * Math.PI * 2;
+        const bladeHolder = new THREE.Group();
+        bladeHolder.rotation.z = angle;
+
+        const bladeMesh = new THREE.Mesh(bladeGeo, matPropBlade);
+        bladeMesh.rotation.y = 0.36 * eng.dir;
+        bladeHolder.add(bladeMesh);
+        propHub.add(bladeHolder);
+      }
+
+      const blurDisc = new THREE.Mesh(new THREE.RingGeometry(0.55, 2.55, 48), matPropBlur);
+      propHub.add(blurDisc);
+
+      propellers.push({ mesh: propHub, dir: eng.dir });
+      nacelle.add(propHub);
+      propulsionGroup.add(nacelle);
+    });
+
+    registerPart('propulsionGroup', propulsionGroup, {
+      name: '4x Turboprops Europrop TP400-D6',
+      ata: 'ATA 71-00 // PLANTA MOTRIZ',
+      code: 'A400M-ENG-710',
+      material: 'Superaleaciones de níquel y palas CFRP',
+      mass: '7.840 kg (4 grupos)',
+      desc: 'Reconstrucción visual de las góndolas y hélices; no representa el interior del motor.',
+      explodeOffset: new THREE.Vector3(0, 2.4, 4.8)
+    });
+
+    // --- H. CONO DE COLA Y EMPENAJE EN T ---
+    const tailEmpennage = new THREE.Group();
+    const tailConeGeo = createSculptedFuselageSection(-15.4, -8.5, 48, 0, Math.PI * 2, 64);
+    tailEmpennage.add(new THREE.Mesh(tailConeGeo, matTacticalAirframe));
+
+    const vStabShape = new THREE.Shape();
+    vStabShape.moveTo(0, 0);
+    vStabShape.lineTo(4.6, 0);
+    vStabShape.lineTo(2.4, 6.8);
+    vStabShape.lineTo(-0.4, 6.8);
+    vStabShape.closePath();
+    const vStabGeo = new THREE.ExtrudeGeometry(vStabShape, { steps: 12, depth: 0.34, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 4 });
+    vStabGeo.rotateY(Math.PI / 2);
+    const vStab = new THREE.Mesh(vStabGeo, matTacticalAirframe);
+    vStab.position.set(-0.17, 1.95, -9.8);
+    tailEmpennage.add(vStab);
+
+    const hStabRight = new THREE.Mesh(createHighDensityWing(2.5, 1.15, 7.6, 1.4, -0.1), matTacticalAirframe);
+    hStabRight.position.set(0, 8.75, -13.1);
+    tailEmpennage.add(hStabRight);
+
+    const hStabLeft = createHighDensityWing(2.5, 1.15, 7.6, 1.4, -0.1);
+    hStabLeft.scale(-1, 1, 1);
+    hStabLeft.computeVertexNormals();
+    const hStabLeftMesh = new THREE.Mesh(hStabLeft, matTacticalAirframe);
+    hStabLeftMesh.position.set(0, 8.75, -13.1);
+    tailEmpennage.add(hStabLeftMesh);
+
+    const rwrPoints = [
+      new THREE.Vector2(0.0, -1.2),
+      new THREE.Vector2(0.22, -0.6),
+      new THREE.Vector2(0.22, 0.7),
+      new THREE.Vector2(0.0, 1.2)
+    ];
+    const rwrGeo = new THREE.LatheGeometry(rwrPoints, 32);
+    rwrGeo.rotateX(Math.PI / 2);
+    const rwrCap = new THREE.Mesh(rwrGeo, matDarkRadome);
+    rwrCap.position.set(0, 8.95, -13.3);
+    tailEmpennage.add(rwrCap);
+
+    registerPart('tailEmpennage', tailEmpennage, {
+      name: 'Empenaje en T y suite defensiva DASS',
+      ata: 'ATA 55-00 // ESTABILIZADORES',
+      code: 'A400M-EMP-550',
+      material: 'Compuesto CFRP y sensores RWR/MAW',
+      mass: '2.950 kg',
+      desc: 'Empenaje en T de gran envergadura con sensores de alerta de aproximación de misiles y alerta radar.',
+      explodeOffset: new THREE.Vector3(0, 2.8, -5.8)
+    });
+
+    // --- I. RAMPA TRASERA HIDRÁULICA ---
+    let rampManualOpen = false;
+    let targetRampAngle = 0.27;
+    let currentRampAngle = 0.27;
+
+    const rearRamp = new THREE.Group();
+    rearRamp.position.set(0, -1.32, -8.55);
+    const rampDoor = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.24, 4.8), matBellyTactical);
+    rampDoor.position.set(0, 0, -2.4);
+    rearRamp.add(rampDoor);
+
+    registerPart('rearRamp', rearRamp, {
+      name: 'Rampa de carga trasera hidráulica',
+      ata: 'ATA 52-30 // PUERTAS DE CARGA',
+      code: 'A400M-RMP-523',
+      material: 'Estructura híbrida titanio-aluminio',
+      mass: '1.480 kg',
+      desc: 'Compuerta trasera hidráulica enrasada con el fuselaje que desciende para operaciones de carga y lanzamiento aéreo.',
+      explodeOffset: new THREE.Vector3(0, -1.6, -4.2)
+    });
+
+    function toggleRearRamp() {
+      rampManualOpen = !rampManualOpen;
+      targetRampAngle = rampManualOpen ? -0.58 : 0.27;
+
+      const btn = document.getElementById('btn-rear-ramp');
+      const label = document.getElementById('ramp-btn-label');
+      const badge = document.getElementById('badge-rearRamp');
+
+      btn.classList.toggle('active-state', rampManualOpen);
+      label.textContent = rampManualOpen ? 'Rampa: Abierta' : 'Rampa: Cerrada';
+      if (badge) {
+        badge.className = 'toggle-pill ' + (rampManualOpen ? 'mounted' : '');
+        badge.textContent = rampManualOpen ? 'Abierta' : 'Cerrada';
+      }
+    }
+
+    // --- J. TREN DE ATERRIZAJE RETRÁCTIL ---
+    let gearDeployed = false;
+    let gearAnimProgress = 0;
+
+    const landingGearGroup = new THREE.Group();
+    const gearLegs = [];
+
+    const noseGearPivot = new THREE.Group();
+    noseGearPivot.position.set(0, -1.45, 9.8);
+    const noseStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 2.3, 20), matSteelStrut);
+    noseStrut.position.y = -1.15;
+    noseGearPivot.add(noseStrut);
+    [-0.26, 0.26].forEach(nx => {
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.22, 32), matTire);
+      w.rotation.z = Math.PI / 2;
+      w.position.set(nx, -2.25, 0);
+      noseGearPivot.add(w);
+    });
+    landingGearGroup.add(noseGearPivot);
+    gearLegs.push({ pivot: noseGearPivot, axis: 'x', retractedAngle: Math.PI / 2 });
+
+    [-2.05, 2.05].forEach(gx => {
+      const sideSign = gx > 0 ? 1 : -1;
+      [-2.3, -0.3, 1.7].forEach(gz => {
+        const mainPivot = new THREE.Group();
+        mainPivot.position.set(gx, -1.45, gz);
+
+        const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 2.25, 20), matSteelStrut);
+        strut.position.y = -1.12;
+        mainPivot.add(strut);
+
+        [-0.24, 0.24].forEach(wx => {
+          const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.26, 32), matTire);
+          wheel.rotation.z = Math.PI / 2;
+          wheel.position.set(wx, -2.2, 0);
+          mainPivot.add(wheel);
+        });
+
+        landingGearGroup.add(mainPivot);
+        gearLegs.push({ pivot: mainPivot, axis: 'z', retractedAngle: -sideSign * (Math.PI / 2) });
+      });
+    });
+
+    aircraftRoot.add(landingGearGroup);
+
+    function toggleLandingGear() {
+      gearDeployed = !gearDeployed;
+      const btn = document.getElementById('btn-landing-gear');
+      const label = document.getElementById('gear-btn-label');
+      const badge = document.getElementById('badge-landingGear');
+
+      btn.classList.toggle('active-state', gearDeployed);
+      label.textContent = gearDeployed ? 'Tren: Desplegado' : 'Tren: Recogido';
+      if (badge) {
+        badge.className = 'toggle-pill ' + (gearDeployed ? 'mounted' : '');
+        badge.textContent = gearDeployed ? 'Desplegado' : 'Recogido';
+      }
+    }
+
+    // =========================================================================
+    // 4. LÍNEAS DE FLUJO CFD, ESFUERZOS FEA Y VECTORES DE VIENTO LATERAL
+    // =========================================================================
+    const cfdGroup = new THREE.Group();
+    cfdGroup.visible = false;
+    const streamlines = [];
+    let cfdSurfaceGeometry = null;
+    let cfdModelScale = 1;
+
+    function createCFDStreamlines(geometry, modelScale) {
+      if (streamlines.length || !geometry || !geometry.index) return;
+
+      const positions = geometry.attributes.position;
+      const indices = geometry.index.array;
+      const cellSize = 0.5;
+      const minX = -23;
+      const minZ = -24;
+      const columns = 92;
+      const rows = 96;
+      const surfaceHeights = new Float32Array(columns * rows);
+      surfaceHeights.fill(-Infinity);
+
+      for (let i = 0; i < indices.length; i++) {
+        const vertex = indices[i];
+        const x = positions.getX(vertex) * modelScale;
+        const y = positions.getY(vertex) * modelScale;
+        const z = positions.getZ(vertex) * modelScale;
+        const column = Math.floor((x - minX) / cellSize);
+        const row = Math.floor((z - minZ) / cellSize);
+
+        if (column < 0 || column >= columns || row < 0 || row >= rows) continue;
+        const cell = row * columns + column;
+        if (y > surfaceHeights[cell]) surfaceHeights[cell] = y;
+      }
+
+      const sampleSurfaceHeight = (x, z) => {
+        const centerColumn = Math.floor((x - minX) / cellSize);
+        const centerRow = Math.floor((z - minZ) / cellSize);
+        let highestPoint = -Infinity;
+
+        for (let rowOffset = -1; rowOffset <= 1; rowOffset++) {
+          for (let columnOffset = -1; columnOffset <= 1; columnOffset++) {
+            const column = centerColumn + columnOffset;
+            const row = centerRow + rowOffset;
+            if (column < 0 || column >= columns || row < 0 || row >= rows) continue;
+            highestPoint = Math.max(highestPoint, surfaceHeights[row * columns + column]);
+          }
+        }
+
+        return highestPoint;
+      };
+
+      const materials = [
+        new THREE.LineBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.82 }),
+        new THREE.LineBasicMaterial({ color: 0x86efac, transparent: true, opacity: 0.72 })
+      ];
+
+      for (let lane = 0; lane < 20; lane++) {
+        const x = -17.5 + (lane / 19) * 35;
+        if (Math.abs(x) < 3) continue;
+
+        const points = [];
+        for (let sample = 0; sample <= 20; sample++) {
+          const z = 10 - sample * 0.5;
+          const surfaceY = sampleSurfaceHeight(x, z);
+          if (!Number.isFinite(surfaceY)) continue;
+          const chordLift = 0.12 + Math.sin((sample / 20) * Math.PI) * 0.04;
+          points.push(new THREE.Vector3(x, surfaceY + chordLift, z));
+        }
+
+        if (points.length < 5) continue;
+        const curve = new THREE.CatmullRomCurve3(points);
+        const lineGeometry = new THREE.BufferGeometry().setFromPoints(curve.getPoints(24));
+        const line = new THREE.Line(lineGeometry, materials[lane % materials.length]);
+        line.material.depthWrite = false;
+        cfdGroup.add(line);
+        streamlines.push({ mesh: line });
+      }
+    }
+
+    const crosswindArrows = [];
+    for (let w = 0; w < 10; w++) {
+      const zPos = -12 + w * 2.6;
+      const arrowGroup = new THREE.Group();
+      const shaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.05, 0.05, 4.5, 12),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.75 })
+      );
+      shaft.rotation.z = Math.PI / 2;
+      arrowGroup.add(shaft);
+
+      const head = new THREE.Mesh(
+        new THREE.ConeGeometry(0.18, 0.55, 12),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9 })
+      );
+      head.rotation.z = -Math.PI / 2;
+      head.position.x = 2.4;
+      arrowGroup.add(head);
+
+      arrowGroup.position.set(-24, 0.25, zPos);
+      cfdGroup.add(arrowGroup);
+      crosswindArrows.push({ group: arrowGroup, baseX: -24, phase: w * 0.6 });
+    }
+
+    const feaHeatmapMat = new THREE.MeshBasicMaterial({
+      color: 0x22c55e,
+      transparent: true,
+      opacity: 0.52
+    });
+    const feaRootPatch = new THREE.Mesh(new THREE.SphereGeometry(2.6, 32, 24), feaHeatmapMat);
+    feaRootPatch.scale.set(1.3, 0.12, 1.2);
+    feaRootPatch.position.set(0, 0.06, 5);
+    cfdGroup.add(feaRootPatch);
+
+    // =========================================================================
+    // 5. POBLAR ÁRBOL BOM EN INSPECTOR 3D Y FILTRO RÁPIDO
+    // =========================================================================
+    let selectedPartKey = 'wingAssembly';
+    let bomFilterText = '';
+
+    function filterBomList(val) {
+      bomFilterText = val.toLowerCase().trim();
+      renderBomList();
+    }
+
+    function renderBomList() {
+      const listEl = document.getElementById('bom-container');
+      listEl.innerHTML = '';
+      Object.values(partsRegistry).forEach(part => {
+        if (part.key === 'aarProbe' || part.key === 'armorKit' || part.key === 'rearRamp') return;
+        if (bomFilterText && !part.name.toLowerCase().includes(bomFilterText) && !part.code.toLowerCase().includes(bomFilterText)) {
+          return;
+        }
+        const item = document.createElement('div');
+        item.className = 'bom-item' + (selectedPartKey === part.key ? ' selected' : '');
+        item.onclick = () => selectPartDetail(part.key);
+
+        item.innerHTML = `
+          <div class="bom-item-info">
+            <span class="bom-item-name">${part.name}</span>
+            <span class="bom-item-code">${part.code} // ${part.mass}</span>
+          </div>
+          <button class="toggle-pill ${part.mounted ? 'mounted' : 'removed'}" onclick="event.stopPropagation(); togglePart('${part.key}')">
+            ${part.mounted ? 'Montada' : 'Desmontada'}
+          </button>
+        `;
+        listEl.appendChild(item);
+      });
+    }
+
+    function selectPartDetail(key) {
+      selectedPartKey = key;
+      const part = partsRegistry[key];
+      if (!part) return;
+
+      document.getElementById('detail-ata').textContent = part.ata;
+      document.getElementById('detail-title').textContent = part.name;
+      document.getElementById('detail-desc').textContent = part.desc;
+      document.getElementById('detail-code').textContent = part.code;
+      document.getElementById('detail-mat').textContent = part.material;
+      document.getElementById('detail-mass').textContent = part.mass;
+      document.getElementById('detail-status').textContent = part.mounted ? 'Instalada en célula' : 'Desmontada en banco';
+      renderBomList();
+    }
+
+    function togglePart(key) {
+      const part = partsRegistry[key];
+      if (!part) return;
+      part.mounted = !part.mounted;
+      part.group.visible = part.mounted;
+
+      if (key === 'aarProbe' || key === 'armorKit') {
+        const badge = document.getElementById('badge-' + key);
+        if (badge) {
+          badge.className = 'toggle-pill ' + (part.mounted ? 'mounted' : 'removed');
+          badge.textContent = part.mounted ? 'Instalado' : 'Desmontado';
+        }
+      }
+      selectPartDetail(key);
+    }
+
+    function toggleSelectedPart() {
+      togglePart(selectedPartKey);
+    }
+
+    function toggleAllParts(state) {
+      Object.values(partsRegistry).forEach(part => {
+        if (part.key === 'armorKit') return;
+        part.mounted = state;
+        part.group.visible = state;
+      });
+      setManualExplode(0);
+      document.getElementById('explode-slider').value = 0;
+      renderBomList();
+      selectPartDetail(selectedPartKey);
+    }
+
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+    const tooltip = document.getElementById('part-tooltip');
+
+    window.addEventListener('mousemove', e => {
+      if (currentMode !== 'inspector' || !aircraftRoot.visible) {
+        tooltip.style.display = 'none';
+        return;
+      }
+      mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+      const intersects = raycaster.intersectObjects(aircraftRoot.children, true);
+      if (intersects.length > 0 && intersects[0].object.userData.partKey) {
+        const key = intersects[0].object.userData.partKey;
+        const part = partsRegistry[key];
+        tooltip.style.display = 'block';
+        tooltip.style.left = (e.clientX + 14) + 'px';
+        tooltip.style.top = (e.clientY + 14) + 'px';
+        tooltip.innerHTML = `<strong>${part.name}</strong><br><span style="color:#22c55e">${part.code}</span>`;
+      } else {
+        tooltip.style.display = 'none';
+      }
+    });
+
+    window.addEventListener('click', e => {
+      if (currentMode !== 'inspector' || !aircraftRoot.visible) return;
+      if (e.target.closest('.side-drawer') || e.target.closest('.tactical-topbar')) return;
+      mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+      const intersects = raycaster.intersectObjects(aircraftRoot.children, true);
+      if (intersects.length > 0 && intersects[0].object.userData.partKey) {
+        selectPartDetail(intersects[0].object.userData.partKey);
+      }
+    });
+
+    // =========================================================================
+    // 6. SECUENCIA DE LLEGADA INICIAL + RECORRIDO DE 10 FASES
+    // =========================================================================
+    let currentMode = 'expositor';
+    let targetExplode = 0;
+    let currentExplode = 0;
+    let targetCamPos = new THREE.Vector3(28, 8, 30);
+    let targetLookAt = new THREE.Vector3(0, 1.2, 1);
+    let currentLookAt = new THREE.Vector3(0, 1.2, 1);
+
+    // Estado de transición de apertura ("Llegada del avión al centro")
+    let introComplete = false;
+    let introStartedAt = null;
+    const introDuration = 2.6;
+    aircraftRoot.position.set(-28, 12, -135);
+    aircraftRoot.rotation.set(0.08, 0.25, -0.22);
+
+    function finishIntroSequence() {
+      if (introComplete) return;
+      introComplete = true;
+      document.getElementById('intro-sky-veil').classList.add('faded');
+      document.getElementById('main-topbar').classList.add('ui-ready');
+      document.getElementById('scroll-hud').classList.add('ui-ready');
+    }
+
+    let autoScrollActive = false;
+    let lastAutoScrollTime = null;
+    const guidedScrollSpeed = 56;
+
+    function toggleAutoScroll() {
+      if (currentMode !== 'expositor') switchMode('expositor');
+      const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+      if (!autoScrollActive && window.scrollY >= maxScroll - 2) {
+        window.scrollTo(0, 0);
+        updateScrollChoreography();
+      }
+      autoScrollActive = !autoScrollActive;
+      lastAutoScrollTime = autoScrollActive ? clock.getElapsedTime() : null;
+      updateAutoScrollUI();
+    }
+
+    function updateAutoScrollUI() {
+      const topBtn = document.getElementById('btn-auto-cruise');
+      const topLabel = document.getElementById('auto-cruise-label');
+      const hudBtn = document.getElementById('hud-auto-btn');
+      const pfdStatus = document.getElementById('pfd-ap-status');
+
+      topBtn.classList.toggle('active-state', autoScrollActive);
+      topLabel.textContent = autoScrollActive ? 'Pausar recorrido' : 'Recorrido guiado';
+      hudBtn.classList.toggle('mounted', autoScrollActive);
+      hudBtn.textContent = autoScrollActive ? 'Pausar' : 'Reproducir';
+      if (pfdStatus) {
+        pfdStatus.textContent = autoScrollActive ? 'RECORRIDO ACTIVO' : 'VISTA GUIADA';
+      }
+    }
+
+    function toggleCleanView() {
+      const cleanViewEnabled = document.body.classList.toggle('clean-view');
+      const button = document.getElementById('btn-clean-view');
+      button.setAttribute('aria-pressed', String(cleanViewEnabled));
+      document.getElementById('clean-view-label').textContent =
+        cleanViewEnabled ? 'Mostrar interfaz' : 'Vista libre';
+      button.title = cleanViewEnabled
+        ? 'Mostrar de nuevo los paneles de la interfaz'
+        : 'Ocultar paneles y ampliar la vista del avión';
+    }
+
+    window.addEventListener('wheel', () => {
+      if (autoScrollActive) {
+        autoScrollActive = false;
+        lastAutoScrollTime = null;
+        updateAutoScrollUI();
+      }
+    }, { passive: true });
+
+    window.addEventListener('touchstart', () => {
+      if (autoScrollActive) {
+        autoScrollActive = false;
+        lastAutoScrollTime = null;
+        updateAutoScrollUI();
+      }
+    }, { passive: true });
+
+    function scrollToTopSmooth() {
+      if (autoScrollActive) {
+        autoScrollActive = false;
+        lastAutoScrollTime = null;
+        updateAutoScrollUI();
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    const droneWaypoints = [
+      { pos: new THREE.Vector3(28, 8, 30),    look: new THREE.Vector3(0, 1.2, 1.0),  explode: 0.0,  ramp: 0.27,  hdg: 285, label: '01. Vista general del STL' },
+      { pos: new THREE.Vector3(11, 3.8, 20),  look: new THREE.Vector3(0, 1.4, 10.2), explode: 0.0,  ramp: 0.27,  hdg: 292, label: '02. Cabina: interior no incluido' },
+      { pos: new THREE.Vector3(-23, 5.5, 13), look: new THREE.Vector3(-5, 2.2, 2.0), explode: 0.08, ramp: 0.27,  hdg: 278, label: '03. Grupo motopropulsor' },
+      { pos: new THREE.Vector3(-18, 18, -10), look: new THREE.Vector3(0, 2.6, 0.0),  explode: 0.18, ramp: 0.27,  hdg: 270, label: '04. Geometría exterior del ala' },
+      { pos: new THREE.Vector3(19, 13, -24),  look: new THREE.Vector3(0, 4.5, -11.0),explode: 0.25, ramp: 0.27,  hdg: 264, label: '05. Geometría exterior del empenaje' },
+      { pos: new THREE.Vector3(25, 6, -18),   look: new THREE.Vector3(0, 1.0, -1.0), explode: 0.72, ramp: 0.1,   hdg: 275, label: '06. El STL no contiene despiece' },
+      { pos: new THREE.Vector3(0, 0.2, -16.5),  look: new THREE.Vector3(0, 0.3, 4.0),  explode: 0.85, ramp: -0.58, hdg: 280, label: '07. Rampa: detalle exterior' },
+      { pos: new THREE.Vector3(0, 0.35, -7.2),  look: new THREE.Vector3(0, 0.4, 7.5),  explode: 0.90, ramp: -0.58, hdg: 285, label: '08. Bodega: interior no incluido' },
+      { pos: new THREE.Vector3(0, 0.55, 3.8),   look: new THREE.Vector3(0, 0.6, 11.0), explode: 0.75, ramp: -0.58, hdg: 285, label: '09. Proa: interior no incluido' },
+      { pos: new THREE.Vector3(-26, 7.5, 26), look: new THREE.Vector3(0, 1.2, 0.5),  explode: 0.0,  ramp: 0.27,  hdg: 285, label: '10. Recorrido exterior completado' }
+    ];
+
+    const tourSections = Array.from(document.querySelectorAll('.scroll-section'));
+    let activeTourSection = tourSections.find(section => section.classList.contains('tour-active')) || null;
+
+    function updateScrollChoreography() {
+      if (currentMode !== 'expositor') return;
+      const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+      const progress = maxScroll > 0 ? Math.min(1, Math.max(0, window.scrollY / maxScroll)) : 0;
+      const viewportCenter = window.scrollY + window.innerHeight * 0.5;
+      let nextTourSection = tourSections[0];
+
+      for (let i = 1; i < tourSections.length; i++) {
+        const sectionTop = tourSections[i].getBoundingClientRect().top + window.scrollY;
+        if (viewportCenter >= sectionTop) {
+          nextTourSection = tourSections[i];
+        } else {
+          break;
+        }
+      }
+
+      if (nextTourSection && nextTourSection !== activeTourSection) {
+        if (activeTourSection) activeTourSection.classList.remove('tour-active');
+        nextTourSection.classList.add('tour-active');
+        activeTourSection = nextTourSection;
+      }
+
+      const totalSegments = droneWaypoints.length - 1;
+      const scaled = progress * totalSegments;
+      const idx = Math.min(totalSegments - 1, Math.floor(scaled));
+      const localT = scaled - idx;
+      const smoothT = localT * localT * (3 - 2 * localT);
+
+      const wpA = droneWaypoints[idx];
+      const wpB = droneWaypoints[idx + 1];
+
+      targetCamPos.lerpVectors(wpA.pos, wpB.pos, smoothT);
+      targetLookAt.lerpVectors(wpA.look, wpB.look, smoothT);
+      targetExplode = wpA.explode + (wpB.explode - wpA.explode) * smoothT;
+
+      if (!rampManualOpen) {
+        targetRampAngle = wpA.ramp + (wpB.ramp - wpA.ramp) * smoothT;
+      }
+
+      const pct = Math.round(progress * 100);
+      const hdgVal = Math.round(wpA.hdg + (wpB.hdg - wpA.hdg) * smoothT);
+      document.getElementById('pfd-seq-pct').textContent = 'RECORRIDO ' + pct + '%';
+      document.getElementById('pfd-hdg').textContent = hdgVal + '°';
+      document.getElementById('hud-progress-bar').style.width = Math.max(3, pct) + '%';
+      document.getElementById('hud-phase-label').textContent =
+        smoothT < 0.5 ? wpA.label : wpB.label;
+    }
+
+    window.addEventListener('scroll', updateScrollChoreography, { passive: true });
+
+    function setManualExplode(val) {
+      document.getElementById('explode-val').textContent = val + ' %';
+      targetExplode = val / 100;
+    }
+
+    function resetCamera() {
+      camera.position.set(28, 8, 30);
+      controls.target.set(0, 1.2, 0);
+      controls.update();
+    }
+
+    // =========================================================================
+    // 7. SIMULACIÓN CFD / FEA CON VIENTO CRUZADO Y TURBULENCIA
+    // =========================================================================
+    let activeCrosswindKt = 15;
+    let activeGustPct = 12;
+
+    function updateCFD() {
+      const mach = parseInt(document.getElementById('cfd-mach').value, 10) / 100;
+      const aoa = parseFloat(document.getElementById('cfd-aoa').value);
+      const wind = parseInt(document.getElementById('cfd-wind').value, 10);
+      const gust = parseInt(document.getElementById('cfd-gust').value, 10);
+      const alt = parseInt(document.getElementById('cfd-alt').value, 10) * 100;
+
+      activeCrosswindKt = wind;
+      activeGustPct = gust;
+
+      document.getElementById('cfd-mach-val').textContent = mach.toFixed(2).replace('.', ',') + ' M';
+      document.getElementById('cfd-aoa-val').textContent = aoa.toFixed(1).replace('.', ',') + ' °';
+      document.getElementById('cfd-wind-val').textContent = `${wind} kt (90°)`;
+      document.getElementById('cfd-gust-val').textContent = gust > 25 ? `Severa (${gust} %)` : gust > 10 ? `Moderada (${gust} %)` : `Ligera (${gust} %)`;
+      document.getElementById('cfd-alt-val').textContent = `${alt.toLocaleString('es-ES')} m (FL${Math.round(alt / 30.48)})`;
+
+      const densityRatio = Math.exp(-alt / 8500);
+      const tasMs = mach * 310;
+      const q = 0.5 * 1.225 * densityRatio * Math.pow(tasMs, 2);
+      const cl = 0.28 + aoa * 0.085;
+      const cd = 0.022 + Math.pow(cl, 2) / (Math.PI * 8.1 * 0.85) + (wind * 0.00025);
+
+      const liftKN = Math.max(120, (q * 225.1 * cl) / 1000);
+      const dragKN = Math.max(18, (q * 225.1 * cd) / 1000);
+
+      const windMs = wind * 0.5144;
+      const sideslipDeg = Math.atan2(windMs, tasMs) * (180 / Math.PI);
+      const sideForceKN = (q * 48.5 * (sideslipDeg * 0.042)) / 1000;
+
+      const loadFactor = Math.min(3.2, Math.max(0.4, (liftKN / 980) * (1 + gust * 0.004)));
+      const stressMPa = Math.round(185 * loadFactor + aoa * 6 + wind * 0.65);
+
+      document.getElementById('res-lift').textContent = Math.round(liftKN).toLocaleString('es-ES') + ' kN';
+      document.getElementById('res-drag').textContent = dragKN.toFixed(1).replace('.', ',') + ' kN';
+      document.getElementById('res-sideslip').textContent = sideslipDeg.toFixed(1).replace('.', ',') + ' °';
+      document.getElementById('res-sideforce').textContent = sideForceKN.toFixed(1).replace('.', ',') + ' kN';
+      document.getElementById('res-stress').textContent = `${stressMPa} MPa`;
+      document.getElementById('res-load-factor').textContent = loadFactor.toFixed(2).replace('.', ',') + ' g';
+
+      crosswindArrows.forEach(a => {
+        a.group.visible = wind > 0;
+        const scale = 0.5 + (wind / 45) * 0.8;
+        a.group.scale.set(scale, 1, 1);
+      });
+
+      const stressPct = Math.min(100, Math.round((stressMPa / 480) * 100));
+      const bar = document.getElementById('cfd-stress-bar');
+      const statusMsg = document.getElementById('cfd-status-msg');
+      bar.style.width = stressPct + '%';
+
+      if (aoa > 12 || stressMPa > 390 || wind > 38) {
+        bar.classList.add('alert');
+        feaHeatmapMat.color.setHex(0xef4444);
+        statusMsg.style.color = '#fca5a5';
+        statusMsg.textContent = 'Alerta operativa: carga lateral elevada en deriva o proximidad a límite estructural.';
+      } else {
+        bar.classList.remove('alert');
+        feaHeatmapMat.color.setHex(0x22c55e);
+        statusMsg.style.color = 'rgba(235,242,238,0.75)';
+        statusMsg.textContent = 'Flujo laminar adherido. Compensación automática de guiñada activa.';
+      }
+    }
+
+    // =========================================================================
+    // 8. PLANOS CAD 2D Y GUÍA DE MONTAJE PASO A PASO
+    // =========================================================================
+    let currentCadDrawing = 'threeview';
+
+    function selectCadView(viewType, btn) {
+      currentCadDrawing = viewType;
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      renderCadSvg();
+    }
+
+    function renderCadSvg() {
+      const box = document.getElementById('cad-svg-container');
+      if (currentCadDrawing === 'threeview') {
+        box.innerHTML = `
+          <svg id="active-cad-svg" viewBox="0 0 980 460" width="100%" height="430" xmlns="http://www.w3.org/2000/svg" style="font-family: Arial, sans-serif;">
+            <defs>
+              <pattern id="cadGrid" width="20" height="20" patternUnits="userSpaceOnUse">
+                <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#f0f4f2" stroke-width="0.8"/>
+              </pattern>
+            </defs>
+            <rect x="4" y="4" width="972" height="452" fill="url(#cadGrid)" stroke="#0e1311" stroke-width="2"/>
+            <line x1="490" y1="4" x2="490" y2="456" stroke="#cfd8d4" stroke-width="1"/>
+            <line x1="4" y1="242" x2="976" y2="242" stroke="#cfd8d4" stroke-width="1"/>
+
+            <text x="22" y="26" fill="#0e1311" font-size="11" font-weight="bold">01 // PLANTA EXTERIOR · VISTA ORIENTATIVA</text>
+            <line x1="245" y1="34" x2="245" y2="228" stroke="#15803d" stroke-width="1" stroke-dasharray="6 3"/>
+            <path d="M 245 48 C 258 48 263 68 263 85 L 263 175 C 263 195 253 215 245 218 C 237 215 227 195 227 175 L 227 85 C 227 68 232 48 245 48 Z" fill="#ffffff" stroke="#0e1311" stroke-width="1.8"/>
+            <rect x="221" y="102" width="6" height="58" rx="3" fill="#ffffff" stroke="#0e1311" stroke-width="1.2"/>
+            <rect x="263" y="102" width="6" height="58" rx="3" fill="#ffffff" stroke="#0e1311" stroke-width="1.2"/>
+            <polygon points="58,118 227,96 263,96 432,118 432,128 263,121 227,121 58,128" fill="#ffffff" stroke="#0e1311" stroke-width="1.8"/>
+            <rect x="118" y="88" width="11" height="26" rx="4" fill="#ffffff" stroke="#0e1311" stroke-width="1.4"/>
+            <line x1="106" y1="88" x2="141" y2="88" stroke="#15803d" stroke-width="2"/>
+            <rect x="176" y="83" width="11" height="26" rx="4" fill="#ffffff" stroke="#0e1311" stroke-width="1.4"/>
+            <line x1="164" y1="83" x2="199" y2="83" stroke="#15803d" stroke-width="2"/>
+            <rect x="303" y="83" width="11" height="26" rx="4" fill="#ffffff" stroke="#0e1311" stroke-width="1.4"/>
+            <line x1="291" y1="83" x2="326" y2="83" stroke="#15803d" stroke-width="2"/>
+            <rect x="361" y="88" width="11" height="26" rx="4" fill="#ffffff" stroke="#0e1311" stroke-width="1.4"/>
+            <line x1="349" y1="88" x2="384" y2="88" stroke="#15803d" stroke-width="2"/>
+            <polygon points="184,205 306,205 300,217 190,217" fill="#ffffff" stroke="#0e1311" stroke-width="1.5"/>
+            <line x1="58" y1="42" x2="432" y2="42" stroke="#15803d" stroke-width="1"/>
+            <text x="245" y="39" text-anchor="middle" fill="#0e1311" font-size="10" font-weight="bold">COTA ORIENTATIVA: 42,4 m DE ENVERGADURA</text>
+
+            <text x="510" y="26" fill="#0e1311" font-size="11" font-weight="bold">02 // PERFIL EXTERIOR · VISTA ORIENTATIVA</text>
+            <path d="M 545 170 C 562 152 595 144 630 144 L 820 144 L 912 150 L 912 162 L 820 182 L 585 182 C 555 182 545 176 545 170 Z" fill="#ffffff" stroke="#0e1311" stroke-width="1.8"/>
+            <path d="M 562 155 L 585 147 L 592 155 Z" fill="#e6f4ea" stroke="#0e1311" stroke-width="1.2"/>
+            <line x1="550" y1="145" x2="582" y2="147" stroke="#15803d" stroke-width="1.5"/>
+            <polygon points="835,144 878,66 908,66 888,149" fill="#ffffff" stroke="#0e1311" stroke-width="1.8"/>
+            <rect x="862" y="62" width="54" height="6" rx="2" fill="#0e1311"/>
+            <line x1="635" y1="136" x2="635" y2="190" stroke="#15803d" stroke-width="0.8" stroke-dasharray="3 2"/>
+            <text x="635" y="133" text-anchor="middle" fill="#15803d" font-size="8.5" font-weight="bold">A</text>
+            <line x1="725" y1="136" x2="725" y2="190" stroke="#15803d" stroke-width="0.8" stroke-dasharray="3 2"/>
+            <text x="725" y="133" text-anchor="middle" fill="#15803d" font-size="8.5" font-weight="bold">B</text>
+            <line x1="815" y1="136" x2="815" y2="190" stroke="#15803d" stroke-width="0.8" stroke-dasharray="3 2"/>
+            <text x="815" y="133" text-anchor="middle" fill="#15803d" font-size="8.5" font-weight="bold">C</text>
+            <line x1="545" y1="214" x2="912" y2="214" stroke="#15803d" stroke-width="1"/>
+            <text x="728" y="210" text-anchor="middle" fill="#0e1311" font-size="10" font-weight="bold">COTAS ILUSTRATIVAS // NO A ESCALA</text>
+
+            <text x="22" y="264" fill="#0e1311" font-size="11" font-weight="bold">03 // VISTA FRONTAL · ORIENTATIVA</text>
+            <circle cx="245" cy="364" r="28" fill="#ffffff" stroke="#0e1311" stroke-width="1.8"/>
+            <ellipse cx="220" cy="376" rx="8" ry="12" fill="#ffffff" stroke="#0e1311" stroke-width="1.4"/>
+            <ellipse cx="270" cy="376" rx="8" ry="12" fill="#ffffff" stroke="#0e1311" stroke-width="1.4"/>
+            <polyline points="58,342 245,334 432,342" fill="none" stroke="#0e1311" stroke-width="2.4"/>
+            <line x1="245" y1="334" x2="245" y2="268" stroke="#0e1311" stroke-width="2"/>
+            <line x1="184" y1="268" x2="306" y2="268" stroke="#0e1311" stroke-width="2.2"/>
+            <circle cx="123" cy="339" r="23" fill="none" stroke="#15803d" stroke-width="1.2" stroke-dasharray="4 2"/>
+            <circle cx="181" cy="336" r="23" fill="none" stroke="#15803d" stroke-width="1.2" stroke-dasharray="4 2"/>
+            <circle cx="309" cy="336" r="23" fill="none" stroke="#15803d" stroke-width="1.2" stroke-dasharray="4 2"/>
+            <circle cx="367" cy="339" r="23" fill="none" stroke="#15803d" stroke-width="1.2" stroke-dasharray="4 2"/>
+
+            <rect x="510" y="264" width="446" height="174" fill="#f2f4f3" stroke="#0e1311" stroke-width="1.5"/>
+            <line x1="510" y1="304" x2="956" y2="304" stroke="#0e1311" stroke-width="1"/>
+            <line x1="510" y1="344" x2="956" y2="344" stroke="#0e1311" stroke-width="1"/>
+            <line x1="735" y1="304" x2="735" y2="438" stroke="#0e1311" stroke-width="1"/>
+                <text x="526" y="289" fill="#0e1311" font-size="13" font-weight="bold">ESQUEMA ORIENTATIVO // MAQUETA WEB</text>
+                <text x="526" y="328" fill="#0e1311" font-size="11">REFERENCIA: STL + DATOS PÚBLICOS</text>
+                <text x="750" y="328" fill="#0e1311" font-size="11">COTAS: ORIENTATIVAS</text>
+                <text x="526" y="372" fill="#4b5550" font-size="10">CARGA ÚTIL MÁXIMA: 37 t</text>
+                <text x="526" y="394" fill="#4b5550" font-size="10">COMBUSTIBLE INTERNO: HASTA 51 t</text>
+                <text x="526" y="416" fill="#4b5550" font-size="10">TRAZADO VECTORIAL, NO PROYECTADO DEL STL</text>
+                <text x="750" y="372" fill="#4b5550" font-size="10">COTAS: ORIENTATIVAS</text>
+                <text x="750" y="394" fill="#15803d" font-size="10" font-weight="bold">NO VÁLIDO PARA FABRICACIÓN</text>
+          </svg>
+        `;
+      } else if (currentCadDrawing === 'cargo') {
+        box.innerHTML = `
+          <svg id="active-cad-svg" viewBox="0 0 980 420" width="100%" height="400" xmlns="http://www.w3.org/2000/svg" style="font-family: Arial, sans-serif;">
+            <defs>
+              <pattern id="cargoGrid" width="18" height="18" patternUnits="userSpaceOnUse">
+                <path d="M18 0H0V18" fill="none" stroke="#dbe2df" stroke-width="0.7"/>
+              </pattern>
+            </defs>
+            <rect x="4" y="4" width="972" height="412" fill="#f4f6f5" stroke="#24333a" stroke-width="1.5"/>
+            <text x="28" y="30" fill="#20323a" font-size="12" font-weight="bold">02 // BODEGA Y RAMPA · SECCIÓN LONGITUDINAL</text>
+            <text x="28" y="48" fill="#637278" font-size="9" letter-spacing="1">RECONSTRUCCIÓN VISUAL APROXIMADA · INTERIOR NO CONTENIDO EN EL STL</text>
+            <rect x="24" y="62" width="690" height="286" fill="url(#cargoGrid)" stroke="#d1d9d6"/>
+
+            <path d="M77 234 C82 190 96 151 130 127 C157 108 191 101 235 101 H566 C621 101 658 120 680 153 L696 191 V229 L668 254 H132 C101 254 82 247 77 234Z"
+              fill="#e1e7e5" stroke="#24333a" stroke-width="2"/>
+            <path d="M96 229 C102 185 116 151 145 133 C170 117 202 113 238 113 H561 C610 113 643 130 664 158 L681 193"
+              fill="none" stroke="#73838a" stroke-width="1.2"/>
+            <g stroke="#72838a" stroke-width="1.3">
+              <path d="M171 126V235"/><path d="M250 115V239"/><path d="M329 114V239"/>
+              <path d="M408 114V239"/><path d="M487 114V239"/><path d="M566 116V238"/>
+              <path d="M635 132V239"/>
+            </g>
+            <g stroke="#49665e" stroke-width="2">
+              <path d="M112 233H658"/><path d="M126 241H652"/>
+            </g>
+            <g fill="#c6d3ce" stroke="#49665e" stroke-width="1">
+              <rect x="194" y="194" width="74" height="35" rx="2"/>
+              <rect x="304" y="194" width="74" height="35" rx="2"/>
+              <rect x="414" y="194" width="74" height="35" rx="2"/>
+              <rect x="524" y="194" width="74" height="35" rx="2"/>
+            </g>
+            <path d="M676 222 L721 263 L721 276 L668 242" fill="#d2d9d7" stroke="#24333a" stroke-width="2"/>
+            <path d="M721 276L739 276" stroke="#24333a" stroke-width="2"/>
+            <text x="96" y="286" fill="#49665e" font-size="9" font-weight="bold">CARRILES DE CARGA</text>
+            <path d="M166 279L204 241" stroke="#49665e" stroke-width="1"/>
+            <text x="390" y="286" fill="#49665e" font-size="9" font-weight="bold">CUADERNAS Y PALETAS · APROXIMADAS</text>
+            <path d="M535 279L566 242" stroke="#49665e" stroke-width="1"/>
+            <text x="684" y="304" fill="#49665e" font-size="9" font-weight="bold">RAMPA</text>
+            <path d="M700 297L704 270" stroke="#49665e" stroke-width="1"/>
+            <line x1="78" y1="324" x2="682" y2="324" stroke="#24333a" stroke-width="1"/>
+            <path d="M78 319V329M682 319V329" stroke="#24333a" stroke-width="1"/>
+            <text x="380" y="340" text-anchor="middle" fill="#637278" font-size="9">VISTA INTERIOR ESQUEMÁTICA · SIN ESCALA DE FABRICACIÓN</text>
+
+            <rect x="738" y="62" width="218" height="286" rx="5" fill="#eef2f0" stroke="#c8d2ce"/>
+            <text x="758" y="88" fill="#20323a" font-size="10" font-weight="bold">DATOS PUBLICADOS</text>
+            <text x="758" y="112" fill="#637278" font-size="8">SECCIÓN DE CARGA</text>
+            <rect x="788" y="124" width="94" height="72" fill="none" stroke="#20323a" stroke-width="1.5"/>
+            <line x1="788" y1="202" x2="882" y2="202" stroke="#49665e" stroke-width="1"/>
+            <text x="835" y="218" text-anchor="middle" fill="#20323a" font-size="10" font-weight="bold">4 × 4 m</text>
+            <text x="758" y="248" fill="#637278" font-size="8">VOLUMEN DE BODEGA</text>
+            <text x="758" y="267" fill="#20323a" font-size="15" font-weight="bold">340 m³</text>
+            <line x1="758" y1="280" x2="936" y2="280" stroke="#c8d2ce"/>
+            <text x="758" y="300" fill="#49665e" font-size="8" font-weight="bold">ELEMENTOS INTERIORES</text>
+            <text x="758" y="316" fill="#637278" font-size="8">RECONSTRUCCIÓN VISUAL</text>
+            <text x="758" y="334" fill="#637278" font-size="8">NO EXTRAÍDA DEL ARCHIVO STL</text>
+          </svg>
+        `;
+      } else {
+        box.innerHTML = `
+          <svg id="active-cad-svg" viewBox="0 0 980 420" width="100%" height="400" xmlns="http://www.w3.org/2000/svg" style="font-family: Arial, sans-serif;">
+            <defs>
+              <pattern id="engineGrid" width="18" height="18" patternUnits="userSpaceOnUse">
+                <path d="M18 0H0V18" fill="none" stroke="#dbe2df" stroke-width="0.7"/>
+              </pattern>
+            </defs>
+            <rect x="4" y="4" width="972" height="412" fill="#f4f6f5" stroke="#24333a" stroke-width="1.5"/>
+            <text x="28" y="30" fill="#20323a" font-size="12" font-weight="bold">03 // GRUPO MOTOPROPULSOR TP400-D6 · ESQUEMA ORIENTATIVO</text>
+            <text x="28" y="48" fill="#637278" font-size="9" letter-spacing="1">HÉLICES AISLADAS DEL STL · MECÁNICA INTERNA NO PRESENTE EN LA MALLA</text>
+            <rect x="24" y="62" width="690" height="286" fill="url(#engineGrid)" stroke="#d1d9d6"/>
+
+            <circle cx="156" cy="202" r="78" fill="none" stroke="#789087" stroke-width="1.2" stroke-dasharray="4 4"/>
+            <g transform="translate(156 202)" fill="#435a58" stroke="#24333a" stroke-width="1.2">
+              <path d="M-7 -12 C-13 -34 -18 -68 -9 -91 C-4 -99 3 -96 4 -82 L8 -18Z"/>
+              <path d="M-7 -12 C-13 -34 -18 -68 -9 -91 C-4 -99 3 -96 4 -82 L8 -18Z" transform="rotate(45)"/>
+              <path d="M-7 -12 C-13 -34 -18 -68 -9 -91 C-4 -99 3 -96 4 -82 L8 -18Z" transform="rotate(90)"/>
+              <path d="M-7 -12 C-13 -34 -18 -68 -9 -91 C-4 -99 3 -96 4 -82 L8 -18Z" transform="rotate(135)"/>
+              <path d="M-7 -12 C-13 -34 -18 -68 -9 -91 C-4 -99 3 -96 4 -82 L8 -18Z" transform="rotate(180)"/>
+              <path d="M-7 -12 C-13 -34 -18 -68 -9 -91 C-4 -99 3 -96 4 -82 L8 -18Z" transform="rotate(225)"/>
+              <path d="M-7 -12 C-13 -34 -18 -68 -9 -91 C-4 -99 3 -96 4 -82 L8 -18Z" transform="rotate(270)"/>
+              <path d="M-7 -12 C-13 -34 -18 -68 -9 -91 C-4 -99 3 -96 4 -82 L8 -18Z" transform="rotate(315)"/>
+              <circle r="13" fill="#26383c"/>
+              <circle r="4" fill="#a9c5b8" stroke="none"/>
+            </g>
+            <path d="M235 174 Q254 147 304 145 H641 Q684 151 699 180 V224 Q684 253 641 259 H304 Q254 257 235 230Z"
+              fill="#dce4e1" stroke="#24333a" stroke-width="2"/>
+            <path d="M252 174 Q270 160 306 160 H630 Q663 164 676 183 V221 Q662 239 630 244 H306 Q270 242 252 228Z"
+              fill="#eef2f0" stroke="#82918e" stroke-width="1"/>
+            <g stroke="#72838a" stroke-width="1.2" stroke-dasharray="4 3">
+              <path d="M350 158V245"/><path d="M432 158V245"/><path d="M516 158V245"/><path d="M595 160V242"/>
+            </g>
+            <g fill="#49665e" font-size="8" font-weight="bold" text-anchor="middle">
+              <text x="350" y="278">COMPRESOR</text>
+              <text x="474" y="278">GENERADORES DE GAS</text>
+              <text x="618" y="278">TURBINA</text>
+            </g>
+            <path d="M350 267V248M474 267V248M618 267V247" stroke="#49665e" stroke-width="1"/>
+            <text x="156" y="306" text-anchor="middle" fill="#49665e" font-size="8" font-weight="bold">HÉLICE DEL STL</text>
+            <path d="M156 295V281" stroke="#49665e" stroke-width="1"/>
+            <line x1="56" y1="324" x2="681" y2="324" stroke="#24333a"/>
+            <text x="369" y="340" text-anchor="middle" fill="#637278" font-size="9">DISTRIBUCIÓN INTERNA SIMPLIFICADA · NO ES UN DESPIECE DEL MOTOR REAL</text>
+
+            <rect x="738" y="62" width="218" height="286" rx="5" fill="#eef2f0" stroke="#c8d2ce"/>
+            <text x="758" y="88" fill="#20323a" font-size="10" font-weight="bold">CONFIGURACIÓN</text>
+            <text x="758" y="120" fill="#637278" font-size="8">MOTORES EN EL A400M</text>
+            <text x="758" y="140" fill="#20323a" font-size="15" font-weight="bold">4 × TP400-D6</text>
+            <line x1="758" y1="154" x2="936" y2="154" stroke="#c8d2ce"/>
+            <text x="758" y="176" fill="#49665e" font-size="8" font-weight="bold">RECONSTRUCCIÓN VISUAL</text>
+            <text x="758" y="194" fill="#637278" font-size="8">Contorno exterior: referencia</text>
+            <text x="758" y="208" fill="#637278" font-size="8">de la maqueta STL.</text>
+            <text x="758" y="234" fill="#637278" font-size="8">Interior: diagrama conceptual,</text>
+            <text x="758" y="248" fill="#637278" font-size="8">no recuperado del archivo.</text>
+            <rect x="758" y="274" width="178" height="48" rx="3" fill="#e0e9e5"/>
+            <text x="772" y="294" fill="#49665e" font-size="8" font-weight="bold">SIN VALIDEZ DE INGENIERÍA</text>
+            <text x="772" y="309" fill="#637278" font-size="8">Esquema no oficial ni a escala.</text>
+          </svg>
+        `;
+      }
+    }
+
+    function exportCADSvg() {
+      const svgEl = document.getElementById('active-cad-svg');
+      if (!svgEl) return;
+      const serializer = new XMLSerializer();
+      const source = serializer.serializeToString(svgEl);
+      const blob = new Blob([source], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `A400M_esquema_orientativo_${currentCadDrawing}.svg`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    const assemblyStepsData = [
+      {
+        station: 'FASE 1 DE 5 // VISTA GENERAL',
+        note: 'Sin especificaciones de fabricación',
+        title: 'Vista exterior de la maqueta',
+        desc: 'Secuencia ilustrativa para explorar una reconstrucción visual. No representa un proceso de fabricación real.'
+      },
+      {
+        station: 'FASE 2 DE 5 // ALA',
+        note: 'Sin especificaciones de fabricación',
+        title: 'Geometría exterior del ala',
+        desc: 'La forma exterior se aprecia en la malla; largueros, materiales y uniones no se recuperan del STL.'
+      },
+      {
+        station: 'FASE 3 DE 5 // EMPENAJE',
+        note: 'Sin especificaciones de fabricación',
+        title: 'Geometría exterior del empenaje',
+        desc: 'La secuencia muestra una agrupación visual aproximada, no una descomposición estructural del avión real.'
+      },
+      {
+        station: 'FASE 4 DE 5 // CABINA Y TREN',
+        note: 'Sin especificaciones de fabricación',
+        title: 'Cabina y tren de aterrizaje',
+        desc: 'Los elementos se representan con fines de visualización; el STL no identifica sus subconjuntos internos.'
+      },
+      {
+        station: 'FASE 5 DE 5 // PLANTA MOTRIZ',
+        note: 'Sin especificaciones de fabricación',
+        title: 'Grupo motopropulsor',
+        desc: 'Las cuatro hélices se aíslan de la malla original para animarlas; el resto del STL permanece como una sola pieza.'
+      }
+    ];
+
+    let currentAssemblyStep = 1;
+
+    function setAssemblyWizardStep(stepNum, openIn3D = false) {
+      currentAssemblyStep = Math.min(5, Math.max(1, stepNum));
+      const data = assemblyStepsData[currentAssemblyStep - 1];
+
+      document.getElementById('step-wizard-badge').textContent = data.station;
+      document.getElementById('step-wizard-note').textContent = data.note;
+      document.getElementById('step-wizard-title').textContent = data.title;
+      document.getElementById('step-wizard-desc').textContent = data.desc;
+      document.getElementById('step-wizard-bar').style.width = (currentAssemblyStep * 20) + '%';
+
+      document.getElementById('btn-step-prev').disabled = currentAssemblyStep === 1;
+      document.getElementById('btn-step-next').disabled = currentAssemblyStep === 5;
+
+      document.querySelectorAll('#assembly-table-body tr').forEach(tr => {
+        tr.classList.toggle('active-step-row', parseInt(tr.dataset.stepRow, 10) === currentAssemblyStep);
+      });
+
+      if (openIn3D) {
+        jumpToAssemblyStep(currentAssemblyStep);
+      }
+    }
+
+    function changeAssemblyWizardStep(delta) {
+      setAssemblyWizardStep(currentAssemblyStep + delta, false);
+    }
+
+    function jumpToAssemblyStep(stepNum) {
+      switchMode('inspector');
+      const order = ['internalSkeleton', 'wingAssembly', 'tailEmpennage', 'fuselageShell', 'propulsionGroup'];
+      Object.values(partsRegistry).forEach(part => {
+        if (part.key === 'armorKit') return;
+        const idx = order.indexOf(part.key);
+        const shouldMount = idx === -1 ? stepNum >= 4 : idx < stepNum;
+        part.mounted = shouldMount;
+        part.group.visible = shouldMount;
+      });
+      if (stepNum >= 4 && !gearDeployed) toggleLandingGear();
+      setManualExplode(stepNum < 5 ? 28 : 0);
+      document.getElementById('explode-slider').value = stepNum < 5 ? 28 : 0;
+      renderBomList();
+    }
+
+    function previewAssemblyIn3D() {
+      jumpToAssemblyStep(1);
+      let s = 2;
+      const interval = setInterval(() => {
+        if (s > 5 || currentMode !== 'inspector') {
+          clearInterval(interval);
+          return;
+        }
+        jumpToAssemblyStep(s);
+        s++;
+      }, 1300);
+    }
+
+    // =========================================================================
+    // 9. NAVEGACIÓN SUAVE ENTRE PÁGINAS / MODOS
+    // =========================================================================
+    function switchMode(mode) {
+      if (mode !== 'inspector' && stlFuselageCutawayActive) {
+        toggleSTLFuselageCutaway();
+      }
+      currentMode = mode;
+      if (!introComplete) finishIntroSequence();
+
+      if (stlModelReady) {
+        const showImportedModel = mode === 'expositor' || mode === 'cfd' || (mode === 'inspector' && !proceduralInspector);
+        stlAircraft.visible = showImportedModel;
+        aircraftRoot.visible = !showImportedModel;
+      }
+      const assemblyShadowsEnabled = mode === 'inspector' && aircraftRoot.visible;
+      renderer.shadowMap.enabled = assemblyShadowsEnabled;
+      sunLight.castShadow = assemblyShadowsEnabled;
+      updateKinematicControlAvailability();
+
+      if (mode !== 'expositor' && autoScrollActive) {
+        autoScrollActive = false;
+        lastAutoScrollTime = null;
+        updateAutoScrollUI();
+      }
+
+      document.querySelectorAll('.topbar-tab').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.mode === mode);
+      });
+
+      const expositorEl = document.getElementById('view-expositor');
+      const pfdEl = document.getElementById('scroll-hud');
+
+      if (mode === 'expositor') {
+        expositorEl.style.display = 'block';
+        requestAnimationFrame(() => {
+          expositorEl.classList.remove('view-hidden');
+          pfdEl.classList.remove('pfd-hidden');
+        });
+      } else {
+        expositorEl.classList.add('view-hidden');
+        pfdEl.classList.add('pfd-hidden');
+        setTimeout(() => {
+          if (currentMode !== 'expositor') expositorEl.style.display = 'none';
+        }, 450);
+      }
+
+      const showStlInspector = mode === 'inspector' && stlModelReady && !proceduralInspector;
+      const showProceduralInspector = mode === 'inspector' && (!stlModelReady || proceduralInspector);
+      document.getElementById('drawer-inspector').classList.toggle('visible', showProceduralInspector);
+      document.getElementById('drawer-part-detail').classList.toggle('visible', showProceduralInspector);
+      document.getElementById('stl-inspector-card').classList.toggle('visible', showStlInspector);
+      document.getElementById('btn-use-stl-inspector').style.display = mode === 'inspector' && stlModelReady && proceduralInspector ? 'inline-flex' : 'none';
+      document.getElementById('drawer-cfd').classList.toggle('visible', mode === 'cfd');
+
+      document.getElementById('view-planos').classList.toggle('visible', mode === 'planos');
+      document.getElementById('view-montaje').classList.toggle('visible', mode === 'montaje');
+
+      cfdGroup.visible = mode === 'cfd';
+      controls.enabled = (mode === 'inspector' || mode === 'cfd');
+
+      if (mode === 'inspector') {
+        if (stlModelReady && !proceduralInspector) {
+          if (!stlFuselageCutawayActive) {
+            camera.position.set(48, 18, 55);
+            controls.target.set(0, 0, 0);
+            controls.update();
+          }
+        } else {
+          renderBomList();
+          selectPartDetail(selectedPartKey);
+        }
+      } else if (mode === 'cfd') {
+        targetExplode = 0;
+        updateCFD();
+        if (cfdSurfaceGeometry) createCFDStreamlines(cfdSurfaceGeometry, cfdModelScale);
+        camera.position.set(48, 18, 55);
+        controls.target.set(0, 1.5, 0);
+        controls.update();
+      } else if (mode === 'planos') {
+        renderCadSvg();
+      } else if (mode === 'expositor') {
+        updateScrollChoreography();
+      }
+    }
+
+    function updateKinematicControlAvailability() {
+      const stlIsActive = stlModelReady && (
+        currentMode === 'expositor' ||
+        currentMode === 'cfd' ||
+        (currentMode === 'inspector' && !proceduralInspector)
+      );
+      const hint = stlIsActive
+        ? 'Las hélices del STL se animan; la rampa y el tren solo se accionan en el modelo conceptual.'
+        : 'Acciona el componente del modelo paramétrico conceptual.';
+
+      ['btn-rear-ramp', 'btn-landing-gear'].forEach(id => {
+        const button = document.getElementById(id);
+        button.disabled = stlIsActive;
+        button.title = hint;
+      });
+    }
+
+    function showProceduralInspector() {
+      if (stlFuselageCutawayActive) {
+        toggleSTLFuselageCutaway();
+      }
+      proceduralInspector = true;
+      switchMode('inspector');
+    }
+
+    function showOriginalStlInspector() {
+      proceduralInspector = false;
+      switchMode('inspector');
+    }
+
+    // =========================================================================
+    // 10. BUCLE DE ANIMACIÓN EN TIEMPO REAL Y TRANSICIÓN DE LLEGADA DEL AVIÓN
+    // =========================================================================
+    function updateModelLoadPanel(status, progress, isError = false) {
+      const panel = document.getElementById('model-load-panel');
+      const normalizedProgress = Math.min(100, Math.max(0, progress));
+      panel.classList.toggle('error', isError);
+      document.getElementById('model-load-status').textContent = status;
+      document.getElementById('model-load-progress').style.width = `${normalizedProgress}%`;
+      document.getElementById('model-load-percent').textContent = `${normalizedProgress} %`;
+      document.getElementById('intro-status').textContent = isError
+        ? status
+        : normalizedProgress === 100
+          ? 'Geometría lista. Preparando la presentación 3D.'
+          : status;
+      document.getElementById('intro-progress').style.width = `${normalizedProgress}%`;
+      document.getElementById('intro-percent').textContent = `${normalizedProgress} %`;
+      document.querySelector('.intro-progress-track').setAttribute('aria-valuenow', String(normalizedProgress));
+    }
+
+    function showProceduralFallback() {
+      stlAircraft.visible = false;
+      aircraftRoot.visible = true;
+      if (!introComplete && currentMode === 'expositor') {
+        introStartedAt = clock.getElapsedTime();
+      }
+    }
+
+    function segmentSTLPropellers(geometry) {
+      const position = geometry.attributes.position;
+      const attributes = Object.entries(geometry.attributes);
+      if (geometry.index || position.itemSize !== 3 || position.count % 3 !== 0) {
+        throw new Error('La geometría STL no tiene el formato triangular esperado.');
+      }
+      if (attributes.some(([, attribute]) => attribute.count !== position.count)) {
+        throw new Error('Los atributos de la geometría STL no tienen el mismo número de vértices.');
+      }
+
+      const triangleCount = position.count / 3;
+      const categories = new Uint8Array(triangleCount);
+      const categoryCounts = new Uint32Array(stlPropellerCenters.length + 2);
+      const positions = position.array;
+      const normals = geometry.attributes.normal.array;
+
+      for (let triangle = 0; triangle < triangleCount; triangle++) {
+        const firstVertex = triangle * 9;
+        let category = 0;
+        for (let rotor = 0; rotor < stlPropellerCenters.length; rotor++) {
+          const center = stlPropellerCenters[rotor];
+          let belongsToRotor = true;
+          for (let vertex = 0; vertex < 3; vertex++) {
+            const offset = firstVertex + vertex * 3;
+            const dx = positions[offset] - center.x;
+            const dy = positions[offset + 1] - center.y;
+            const dz = positions[offset + 2] - center.z;
+            if (Math.abs(dy) > 8 || dx * dx + dz * dz > 10000) {
+              belongsToRotor = false;
+              break;
+            }
+          }
+          if (belongsToRotor) {
+            category = rotor + 2;
+            break;
+          }
+        }
+        if (category === 0) {
+          const x = (positions[firstVertex] + positions[firstVertex + 3] + positions[firstVertex + 6]) / 3;
+          const y = (positions[firstVertex + 1] + positions[firstVertex + 4] + positions[firstVertex + 7]) / 3;
+          const z = (positions[firstVertex + 2] + positions[firstVertex + 5] + positions[firstVertex + 8]) / 3;
+          const region = stlFuselageCutawayRegion;
+          if (
+            x >= region.xMin &&
+            x <= region.xMax &&
+            y >= region.yMin &&
+            y <= region.yMax &&
+            z >= region.zMin &&
+            z <= region.zMax &&
+            normals[firstVertex] >= region.minNormalX
+          ) {
+            category = 1;
+          }
+        }
+        categories[triangle] = category;
+        categoryCounts[category]++;
+      }
+
+      if (categoryCounts[0] < 1000 || stlPropellerCenters.some((center, index) => categoryCounts[index + 2] < 1000)) {
+        throw new Error('No se pudieron validar las cuatro hélices en la malla STL.');
+      }
+
+      const indicesByCategory = Array.from(
+        categoryCounts,
+        count => new Uint32Array(count * 3)
+      );
+      const indexOffsets = new Uint32Array(categoryCounts.length);
+      for (let triangle = 0; triangle < triangleCount; triangle++) {
+        const category = categories[triangle];
+        const destination = indexOffsets[category];
+        const firstVertex = triangle * 3;
+        const indices = indicesByCategory[category];
+        indices[destination] = firstVertex;
+        indices[destination + 1] = firstVertex + 1;
+        indices[destination + 2] = firstVertex + 2;
+        indexOffsets[category] += 3;
+      }
+
+      function createSegmentGeometry(category) {
+        const segmentGeometry = new THREE.BufferGeometry();
+        for (const [name, attribute] of attributes) {
+          segmentGeometry.setAttribute(name, attribute);
+        }
+        segmentGeometry.setIndex(new THREE.BufferAttribute(indicesByCategory[category], 1));
+        segmentGeometry.hasColors = geometry.hasColors;
+        return segmentGeometry;
+      }
+
+      return {
+        bodyGeometry: createSegmentGeometry(0),
+        fuselagePanelGeometry: categoryCounts[1] > 0 ? createSegmentGeometry(1) : null,
+        propellers: stlPropellerCenters.map((center, index) => ({
+          center,
+          geometry: createSegmentGeometry(index + 2)
+        }))
+      };
+    }
+
+    function createApproximateSTLInterior(modelCenter, modelScale) {
+      const group = new THREE.Group();
+      const firstStation = 360;
+      const lastStation = 800;
+      const cargoLength = lastStation - firstStation;
+      const cargoCenter = (firstStation + lastStation) / 2;
+      const deckTop = 30;
+      const cabinTop = 145;
+      const frameCenter = (deckTop + cabinTop) / 2;
+      const frameRadiusY = (cabinTop - deckTop) / 2;
+      const cargoCenterZ = -(cargoCenter - modelCenter.y);
+      const deckY = deckTop - modelCenter.z;
+      const deckMaterial = new THREE.MeshStandardMaterial({
+        color: 0x4c5753,
+        roughness: 0.72,
+        metalness: 0.18,
+        side: THREE.DoubleSide
+      });
+
+      const deck = new THREE.Mesh(
+        new THREE.BoxGeometry(108, 5, cargoLength),
+        deckMaterial
+      );
+      deck.position.set(0, deckY - 2.5, cargoCenterZ);
+      group.add(deck);
+
+      [-42, -14, 14, 42].forEach(x => {
+        const cargoRail = new THREE.Mesh(
+          new THREE.BoxGeometry(3, 2, cargoLength - 8),
+          matSteelStrut
+        );
+        cargoRail.position.set(x, deckY + 1, cargoCenterZ);
+        group.add(cargoRail);
+      });
+
+      [-44, 0, 44].forEach(x => {
+        const stringer = new THREE.Mesh(
+          new THREE.BoxGeometry(3, 3, cargoLength - 12),
+          matFrameAlLi
+        );
+        stringer.position.set(x, cabinTop - modelCenter.z - 5, cargoCenterZ);
+        group.add(stringer);
+      });
+
+      const frameGeometry = new THREE.TorusGeometry(1, 0.022, 8, 48);
+      frameGeometry.scale(62, frameRadiusY, 1.4);
+      frameGeometry.computeBoundingSphere();
+      for (let station = firstStation; station <= lastStation; station += 40) {
+        const frame = new THREE.Mesh(frameGeometry, matFrameAlLi);
+        frame.position.set(
+          0,
+          frameCenter - modelCenter.z,
+          -(station - modelCenter.y)
+        );
+        group.add(frame);
+      }
+
+      group.userData.cutawayFocus = new THREE.Vector3(
+        0,
+        frameCenter - modelCenter.z,
+        -((stlFuselageCutawayRegion.yMax - 100) - modelCenter.y)
+      ).multiplyScalar(modelScale);
+      group.traverse(child => {
+        if (child.isMesh) {
+          child.castShadow = false;
+          child.receiveShadow = false;
+        }
+      });
+      return group;
+    }
+
+    function toggleSTLFuselageCutaway() {
+      if (!stlFuselagePanelMesh || !stlApproximateInterior) return;
+
+      stlFuselageCutawayActive = !stlFuselageCutawayActive;
+      stlFuselagePanelMesh.visible = !stlFuselageCutawayActive;
+      stlApproximateInterior.visible = stlFuselageCutawayActive;
+      if (stlFuselageCutawayActive) {
+        stlCutawayCameraState = {
+          position: camera.position.clone(),
+          target: controls.target.clone()
+        };
+        controls.target.copy(stlApproximateInterior.userData.cutawayFocus);
+        camera.position.copy(stlApproximateInterior.userData.cutawayFocus)
+          .add(new THREE.Vector3(18, 2.8, 1.7));
+      } else if (stlCutawayCameraState) {
+        camera.position.copy(stlCutawayCameraState.position);
+        controls.target.copy(stlCutawayCameraState.target);
+        stlCutawayCameraState = null;
+      }
+      controls.update();
+      document.getElementById('btn-stl-cutaway').textContent = stlFuselageCutawayActive
+        ? 'Restaurar fuselaje exterior'
+        : 'Abrir corte de bodega';
+      document.getElementById('stl-interior-status').textContent = stlFuselageCutawayActive
+        ? 'Corte abierto. Cuadernas, suelo y carriles son aproximados.'
+        : 'Fuselaje STL restaurado. La bodega interior es una reconstrucción visual aproximada.';
+    }
+
+    function loadSTLAircraft() {
+      if (!THREE.STLLoader) {
+        const message = 'No se pudo iniciar el lector STL. Comprueba la conexión e inténtalo de nuevo.';
+        updateModelLoadPanel(message, 0, true);
+        console.error(message);
+        showProceduralFallback();
+        return;
+      }
+
+      const loader = new THREE.STLLoader();
+      loader.load(
+        'assets/models/test_avioncompleto.stl',
+        geometry => {
+          geometry.computeBoundingBox();
+          const bounds = geometry.boundingBox;
+          if (!bounds || !Number.isFinite(bounds.max.y - bounds.min.y) || bounds.max.y === bounds.min.y) {
+            geometry.dispose();
+            const message = 'El archivo STL no contiene una geometría válida para mostrar.';
+            updateModelLoadPanel(message, 0, true);
+            console.error(message);
+            showProceduralFallback();
+            return;
+          }
+
+          const aircraftLength = bounds.max.y - bounds.min.y;
+          const modelCenter = bounds.getCenter(new THREE.Vector3());
+          if (!geometry.attributes.normal) geometry.computeVertexNormals();
+
+          let segmentedGeometry = null;
+          try {
+            segmentedGeometry = segmentSTLPropellers(geometry);
+          } catch (error) {
+            const message = 'No se pudieron aislar las hélices; se conserva el STL completo sin animarlas.';
+            document.getElementById('stl-propeller-status').textContent = message;
+            console.error('Error al separar las hélices del STL:', error);
+          }
+
+          const modelMaterial = new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            metalness: 0.52,
+            roughness: 0.38,
+            vertexColors: Boolean(geometry.hasColors),
+            side: THREE.FrontSide
+          });
+          const modelScale = 45.1 / aircraftLength;
+          geometry.translate(-modelCenter.x, -modelCenter.y, -modelCenter.z);
+          geometry.rotateX(-Math.PI / 2);
+          const modelRoot = new THREE.Group();
+          modelRoot.scale.setScalar(modelScale);
+          const bodyGeometry = segmentedGeometry ? segmentedGeometry.bodyGeometry : geometry;
+          bodyGeometry.computeBoundingSphere();
+          cfdSurfaceGeometry = bodyGeometry;
+          cfdModelScale = modelScale;
+          const bodyMesh = new THREE.Mesh(bodyGeometry, modelMaterial);
+          bodyMesh.castShadow = false;
+          bodyMesh.receiveShadow = false;
+          modelRoot.add(bodyMesh);
+
+          if (segmentedGeometry) {
+            if (segmentedGeometry.fuselagePanelGeometry) {
+              const panelGeometry = segmentedGeometry.fuselagePanelGeometry;
+              panelGeometry.computeBoundingSphere();
+
+              stlFuselagePanelMesh = new THREE.Mesh(panelGeometry, modelMaterial);
+              stlFuselagePanelMesh.castShadow = false;
+              stlFuselagePanelMesh.receiveShadow = false;
+              modelRoot.add(stlFuselagePanelMesh);
+
+              stlApproximateInterior = createApproximateSTLInterior(modelCenter, modelScale);
+              stlApproximateInterior.visible = false;
+              modelRoot.add(stlApproximateInterior);
+              stlFuselageCutawayActive = false;
+              document.getElementById('btn-stl-cutaway').disabled = false;
+              document.getElementById('btn-stl-cutaway').textContent = 'Abrir corte de bodega';
+              document.getElementById('stl-interior-status').textContent =
+                'Bodega aproximada a escala visual. Abre el corte lateral para inspeccionarla.';
+            } else {
+              document.getElementById('btn-stl-cutaway').disabled = true;
+              document.getElementById('stl-interior-status').textContent =
+                'No se validó una zona segura de corte; el fuselaje se conserva sin modificar.';
+            }
+
+            segmentedGeometry.propellers.forEach(({ center, geometry: propellerGeometry }) => {
+              propellerGeometry.computeBoundingSphere();
+
+              const pivot = new THREE.Group();
+              const rotorPosition = new THREE.Vector3(
+                center.x - modelCenter.x,
+                center.z - modelCenter.z,
+                -(center.y - modelCenter.y)
+              );
+              pivot.position.copy(rotorPosition);
+              const propellerMesh = new THREE.Mesh(propellerGeometry, modelMaterial);
+              propellerMesh.position.copy(rotorPosition).negate();
+              propellerMesh.castShadow = false;
+              propellerMesh.receiveShadow = false;
+              pivot.add(propellerMesh);
+              modelRoot.add(pivot);
+              stlPropellers.push({ mesh: pivot, dir: center.dir });
+            });
+            document.getElementById('stl-propeller-status').textContent =
+              'Cuatro hélices aisladas de la malla original y animadas; el resto permanece intacto.';
+          } else {
+            document.getElementById('btn-stl-cutaway').disabled = true;
+            document.getElementById('stl-interior-status').textContent =
+              'No se validó una zona segura de corte; el fuselaje se conserva sin modificar.';
+          }
+
+          stlAircraft.add(modelRoot);
+          stlAircraft.add(cfdGroup);
+          if (currentMode === 'cfd') createCFDStreamlines(cfdSurfaceGeometry, cfdModelScale);
+          stlAircraft.visible = currentMode === 'expositor' || currentMode === 'cfd' || (currentMode === 'inspector' && !proceduralInspector);
+          aircraftRoot.visible = !stlAircraft.visible;
+          stlModelReady = true;
+          updateKinematicControlAvailability();
+
+          if (!introComplete && currentMode === 'expositor') {
+            introStartedAt = clock.getElapsedTime();
+            stlAircraft.position.copy(aircraftRoot.position);
+            stlAircraft.rotation.copy(aircraftRoot.rotation);
+          } else {
+            stlAircraft.position.set(0, 0, 0);
+            stlAircraft.rotation.set(0, 0, 0);
+          }
+
+          const triangleCount = geometry.attributes.position.count / 3;
+          const formattedCount = new Intl.NumberFormat('es-ES').format(triangleCount);
+          document.getElementById('stl-triangle-count').textContent = formattedCount;
+          if (currentMode === 'inspector') {
+            switchMode('inspector');
+          }
+          const propellerStatus = segmentedGeometry ? ' · 4 hélices animadas' : '';
+          updateModelLoadPanel(`Modelo STL listo · ${formattedCount} triángulos${propellerStatus}`, 100, !segmentedGeometry);
+          window.setTimeout(() => {
+            document.getElementById('model-load-panel').classList.remove('visible');
+          }, 900);
+        },
+        event => {
+          if (!event.lengthComputable || event.total === 0) {
+            updateModelLoadPanel('Descargando la maqueta STL · 172 MB', 0);
+            return;
+          }
+          const progress = Math.min(99, Math.round((event.loaded / event.total) * 100));
+          updateModelLoadPanel(`Descargando la maqueta STL · 172 MB`, progress);
+        },
+        error => {
+          const detail = error && error.message ? ` (${error.message})` : '';
+          const message = `No se pudo cargar assets/models/test_avioncompleto.stl${detail}. Se conserva el modelo de respaldo.`;
+          updateModelLoadPanel(message, 0, true);
+          console.error('Error al cargar la geometría STL:', error);
+          showProceduralFallback();
+        }
+      );
+    }
+
+    const clock = new THREE.Clock();
+    let lastPfdUpdateAt = -Infinity;
+    const renderPerformanceMonitor = document.getElementById('render-performance');
+    const renderFpsValue = document.getElementById('render-fps-value');
+    const renderFpsState = document.getElementById('render-fps-state');
+    let fpsSampleStartedAt = performance.now();
+    let fpsRenderedFrames = 0;
+    let fpsMode = null;
+
+    function updateRenderPerformance(frameRendered) {
+      const renderingMode = currentMode === 'expositor' || currentMode === 'inspector' || currentMode === 'cfd';
+
+      if (!renderingMode) {
+        if (fpsMode !== currentMode) {
+          renderFpsValue.textContent = '—';
+          renderFpsState.textContent = 'PAUSA';
+          renderPerformanceMonitor.dataset.performance = 'paused';
+          renderPerformanceMonitor.setAttribute('aria-label', 'Renderizado 3D en pausa');
+          fpsRenderedFrames = 0;
+          fpsSampleStartedAt = performance.now();
+          fpsMode = currentMode;
+        }
+        return;
+      }
+
+      if (fpsMode !== currentMode) {
+        fpsRenderedFrames = 0;
+        fpsSampleStartedAt = performance.now();
+        fpsMode = currentMode;
+      }
+      if (!frameRendered) return;
+
+      fpsRenderedFrames++;
+      const now = performance.now();
+      const sampleDuration = now - fpsSampleStartedAt;
+      if (sampleDuration < 750) return;
+
+      const fps = Math.round((fpsRenderedFrames * 1000) / sampleDuration);
+      renderFpsValue.textContent = String(fps);
+      renderFpsState.textContent = '3D';
+      renderPerformanceMonitor.dataset.performance = fps >= 50 ? 'good' : fps >= 30 ? 'moderate' : 'low';
+      renderPerformanceMonitor.setAttribute('aria-label', `Renderizado 3D: ${fps} fotogramas por segundo`);
+      fpsRenderedFrames = 0;
+      fpsSampleStartedAt = now;
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      updateRenderPerformance(false);
+      if (introComplete && currentMode !== 'expositor' && currentMode !== 'inspector' && currentMode !== 'cfd') return;
+      const elapsed = clock.getElapsedTime();
+
+      // Animación de llegada cinematográfica al centro de la escena
+      if (!introComplete) {
+        if (introStartedAt !== null) {
+          const rawT = Math.min(1, (elapsed - introStartedAt) / introDuration);
+          const easeOut = 1 - Math.pow(1 - rawT, 3.5);
+
+          aircraftRoot.position.set(
+            -28 * (1 - easeOut),
+            12 * (1 - easeOut),
+            -135 * (1 - easeOut)
+          );
+          aircraftRoot.rotation.set(
+            0.08 * (1 - easeOut),
+            0.25 * (1 - easeOut),
+            -0.22 * (1 - easeOut)
+          );
+          stlAircraft.position.copy(aircraftRoot.position);
+          stlAircraft.rotation.copy(aircraftRoot.rotation);
+
+          if (rawT >= 0.85) {
+            finishIntroSequence();
+          }
+        }
+      } else {
+        // Vuelo estabilizado en crucero
+        const turbFactor = currentMode === 'cfd' ? (1 + activeGustPct * 0.08) : 1;
+        const rollRad = Math.sin(elapsed * 0.7) * 0.022 * turbFactor;
+        const pitchRad = Math.cos(elapsed * 0.55) * 0.012 * turbFactor;
+        const altOffset = Math.sin(elapsed * 1.1) * 0.14;
+
+        aircraftRoot.rotation.z = rollRad;
+        aircraftRoot.rotation.x = pitchRad;
+        aircraftRoot.rotation.y = 0;
+        aircraftRoot.position.x = 0;
+        aircraftRoot.position.z = 0;
+        aircraftRoot.position.y = altOffset;
+        stlAircraft.position.copy(aircraftRoot.position);
+        stlAircraft.rotation.copy(aircraftRoot.rotation);
+
+        // Actualizar Horizonte Artificial y cintas del PFD compacto
+        const horizonEl = document.getElementById('pfd-horizon-ball');
+        if (horizonEl && currentMode === 'expositor' && elapsed - lastPfdUpdateAt >= 0.1) {
+          const rollDeg = (-rollRad * 180) / Math.PI * 2.2;
+          const pitchPx = (pitchRad * 180) / Math.PI * 4.5;
+          horizonEl.style.transform = `rotate(${rollDeg.toFixed(2)}deg) translateY(${pitchPx.toFixed(1)}px)`;
+
+          const simAlt = Math.round(28000 + altOffset * 65);
+          const simIas = Math.round(310 + Math.cos(elapsed * 0.8) * 1.5);
+          const simVs = Math.round(Math.cos(elapsed * 1.1) * 45);
+          document.getElementById('pfd-alt').textContent = simAlt;
+          document.getElementById('pfd-ias').textContent = simIas;
+          document.getElementById('pfd-vs').textContent = (simVs >= 0 ? '+' : '') + String(simVs).padStart(3, '0');
+          lastPfdUpdateAt = elapsed;
+        }
+      }
+
+      if (autoScrollActive && currentMode === 'expositor' && introComplete) {
+        const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+        if (window.scrollY < maxScroll - 2) {
+          const elapsedSinceLastScroll = lastAutoScrollTime === null
+            ? 0
+            : Math.min(Math.max(0, elapsed - lastAutoScrollTime), 0.05);
+          lastAutoScrollTime = elapsed;
+          window.scrollBy(0, guidedScrollSpeed * elapsedSinceLastScroll);
+        } else {
+          autoScrollActive = false;
+          lastAutoScrollTime = null;
+          updateAutoScrollUI();
+        }
+      }
+
+      const strobeOn = (elapsed % 1.4) < 0.14;
+      if (aircraftRoot.visible) {
+        propellers.forEach(p => {
+          p.mesh.rotation.z += 0.34 * p.dir;
+        });
+        strobeLights.forEach(s => {
+          s.visible = strobeOn;
+        });
+      }
+      if (stlAircraft.visible) {
+        stlPropellers.forEach(p => {
+          p.mesh.rotation.z = elapsed * 20 * p.dir;
+        });
+      }
+
+      if (cfdGroup.visible) {
+        const windSpeed = 0.25 + (activeCrosswindKt / 45) * 0.65;
+        crosswindArrows.forEach(a => {
+          a.group.position.x += windSpeed;
+          if (a.group.position.x > 24) {
+            a.group.position.x = a.baseX;
+          }
+        });
+      }
+
+      if (aircraftRoot.visible) {
+        const targetGear = gearDeployed ? 1 : 0;
+        gearAnimProgress += (targetGear - gearAnimProgress) * 0.07;
+        landingGearGroup.visible = gearAnimProgress > 0.03;
+        gearLegs.forEach(leg => {
+          const angle = leg.retractedAngle * (1 - gearAnimProgress);
+          if (leg.axis === 'x') leg.pivot.rotation.x = angle;
+          if (leg.axis === 'z') leg.pivot.rotation.z = angle;
+        });
+
+        currentRampAngle += (targetRampAngle - currentRampAngle) * 0.08;
+        rearRamp.rotation.x = currentRampAngle;
+
+        currentExplode += (targetExplode - currentExplode) * 0.08;
+        if (currentExplode > 0.001) {
+          registeredParts.forEach(part => {
+            const floatY = currentExplode > 0.05
+              ? Math.sin(elapsed * 1.8 + part.floatPhase) * 0.14 * currentExplode
+              : 0;
+            part.group.position.set(
+              part.basePos.x + part.explodeOffset.x * currentExplode,
+              part.basePos.y + part.explodeOffset.y * currentExplode + floatY,
+              part.basePos.z + part.explodeOffset.z * currentExplode
+            );
+          });
+        }
+      }
+
+      if (currentMode === 'expositor') {
+        camera.position.lerp(targetCamPos, 0.055);
+        currentLookAt.lerp(targetLookAt, 0.075);
+        camera.lookAt(currentLookAt);
+      } else if (controls.enabled) {
+        controls.update();
+      }
+
+      if (currentMode === 'expositor' || currentMode === 'inspector' || currentMode === 'cfd') {
+        renderer.render(scene, camera);
+        updateRenderPerformance(true);
+      }
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      updateScrollChoreography();
+    });
+
+    renderBomList();
+    renderCadSvg();
+    loadSTLAircraft();
+    animate();
+  </script>
+</body>
+</html>

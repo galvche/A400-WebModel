@@ -1,0 +1,54 @@
+<svg id="active-cad-svg" viewBox="0 0 980 420" width="100%" height="400" xmlns="http://www.w3.org/2000/svg" style="font-family: Arial, sans-serif;">
+            <defs>
+              <pattern id="engineGrid" width="18" height="18" patternUnits="userSpaceOnUse">
+                <path d="M18 0H0V18" fill="none" stroke="#dbe2df" stroke-width="0.7"/>
+              </pattern>
+            </defs>
+            <rect x="4" y="4" width="972" height="412" fill="#f4f6f5" stroke="#24333a" stroke-width="1.5"/>
+            <text x="28" y="30" fill="#20323a" font-size="12" font-weight="bold">03 // GRUPO MOTOPROPULSOR TP400-D6 · ESQUEMA ORIENTATIVO</text>
+            <text x="28" y="48" fill="#637278" font-size="9" letter-spacing="1">HÉLICES AISLADAS DEL STL · MECÁNICA INTERNA NO PRESENTE EN LA MALLA</text>
+            <rect x="24" y="62" width="690" height="286" fill="url(#engineGrid)" stroke="#d1d9d6"/>
+
+            <circle cx="156" cy="202" r="78" fill="none" stroke="#789087" stroke-width="1.2" stroke-dasharray="4 4"/>
+            <g transform="translate(156 202)" fill="#435a58" stroke="#24333a" stroke-width="1.2">
+              <path d="M-7 -12 C-13 -34 -18 -68 -9 -91 C-4 -99 3 -96 4 -82 L8 -18Z"/>
+              <path d="M-7 -12 C-13 -34 -18 -68 -9 -91 C-4 -99 3 -96 4 -82 L8 -18Z" transform="rotate(45)"/>
+              <path d="M-7 -12 C-13 -34 -18 -68 -9 -91 C-4 -99 3 -96 4 -82 L8 -18Z" transform="rotate(90)"/>
+              <path d="M-7 -12 C-13 -34 -18 -68 -9 -91 C-4 -99 3 -96 4 -82 L8 -18Z" transform="rotate(135)"/>
+              <path d="M-7 -12 C-13 -34 -18 -68 -9 -91 C-4 -99 3 -96 4 -82 L8 -18Z" transform="rotate(180)"/>
+              <path d="M-7 -12 C-13 -34 -18 -68 -9 -91 C-4 -99 3 -96 4 -82 L8 -18Z" transform="rotate(225)"/>
+              <path d="M-7 -12 C-13 -34 -18 -68 -9 -91 C-4 -99 3 -96 4 -82 L8 -18Z" transform="rotate(270)"/>
+              <path d="M-7 -12 C-13 -34 -18 -68 -9 -91 C-4 -99 3 -96 4 -82 L8 -18Z" transform="rotate(315)"/>
+              <circle r="13" fill="#26383c"/>
+              <circle r="4" fill="#a9c5b8" stroke="none"/>
+            </g>
+            <path d="M235 174 Q254 147 304 145 H641 Q684 151 699 180 V224 Q684 253 641 259 H304 Q254 257 235 230Z" fill="#dce4e1" stroke="#24333a" stroke-width="2"/>
+            <path d="M252 174 Q270 160 306 160 H630 Q663 164 676 183 V221 Q662 239 630 244 H306 Q270 242 252 228Z" fill="#eef2f0" stroke="#82918e" stroke-width="1"/>
+            <g stroke="#72838a" stroke-width="1.2" stroke-dasharray="4 3">
+              <path d="M350 158V245"/><path d="M432 158V245"/><path d="M516 158V245"/><path d="M595 160V242"/>
+            </g>
+            <g fill="#49665e" font-size="8" font-weight="bold" text-anchor="middle">
+              <text x="350" y="278">COMPRESOR</text>
+              <text x="474" y="278">GENERADORES DE GAS</text>
+              <text x="618" y="278">TURBINA</text>
+            </g>
+            <path d="M350 267V248M474 267V248M618 267V247" stroke="#49665e" stroke-width="1"/>
+            <text x="156" y="306" text-anchor="middle" fill="#49665e" font-size="8" font-weight="bold">HÉLICE DEL STL</text>
+            <path d="M156 295V281" stroke="#49665e" stroke-width="1"/>
+            <line x1="56" y1="324" x2="681" y2="324" stroke="#24333a"/>
+            <text x="369" y="340" text-anchor="middle" fill="#637278" font-size="9">DISTRIBUCIÓN INTERNA SIMPLIFICADA · NO ES UN DESPIECE DEL MOTOR REAL</text>
+
+            <rect x="738" y="62" width="218" height="286" rx="5" fill="#eef2f0" stroke="#c8d2ce"/>
+            <text x="758" y="88" fill="#20323a" font-size="10" font-weight="bold">CONFIGURACIÓN</text>
+            <text x="758" y="120" fill="#637278" font-size="8">MOTORES EN EL A400M</text>
+            <text x="758" y="140" fill="#20323a" font-size="15" font-weight="bold">4 × TP400-D6</text>
+            <line x1="758" y1="154" x2="936" y2="154" stroke="#c8d2ce"/>
+            <text x="758" y="176" fill="#49665e" font-size="8" font-weight="bold">RECONSTRUCCIÓN VISUAL</text>
+            <text x="758" y="194" fill="#637278" font-size="8">Contorno exterior: referencia</text>
+            <text x="758" y="208" fill="#637278" font-size="8">de la maqueta STL.</text>
+            <text x="758" y="234" fill="#637278" font-size="8">Interior: diagrama conceptual,</text>
+            <text x="758" y="248" fill="#637278" font-size="8">no recuperado del archivo.</text>
+            <rect x="758" y="274" width="178" height="48" rx="3" fill="#e0e9e5"/>
+            <text x="772" y="294" fill="#49665e" font-size="8" font-weight="bold">SIN VALIDEZ DE INGENIERÍA</text>
+            <text x="772" y="309" fill="#637278" font-size="8">Esquema no oficial ni a escala.</text>
+          </svg>
